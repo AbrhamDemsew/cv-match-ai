@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CheckCircle2, Mail, ShieldCheck, UserRound } from 'lucide-react'
+import { CheckCircle2, Mail, ShieldCheck, Sun, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Button } from '../../components/common/Button'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge } from '../../components/common/StatusBadge'
+import { ThemeToggle } from '../../components/common/ThemeToggle'
 import { DataConfigurationNotice } from '../../components/data/DataConfigurationNotice'
 import { DataErrorState } from '../../components/data/DataErrorState'
 import { FormAlert } from '../../components/forms/FormAlert'
@@ -126,6 +127,33 @@ export function SettingsPage() {
               </dd>
             </div>
           </dl>
+        </section>
+
+        <section
+          aria-labelledby="appearance-heading"
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
+        >
+          <div className="flex items-start gap-4">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+              <Sun className="size-5" aria-hidden="true" />
+            </span>
+            <div className="flex-1">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2
+                    id="appearance-heading"
+                    className="text-lg font-semibold tracking-tight text-slate-950"
+                  >
+                    Appearance
+                  </h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-600">
+                    Customize your interface theme. Choose between light, dark, or system preference.
+                  </p>
+                </div>
+                <ThemeToggle variant="segmented" />
+              </div>
+            </div>
+          </div>
         </section>
 
         {environment.isDataConfigured && isError ? (

@@ -16,8 +16,8 @@ export function Brand({ className = '' }: BrandProps) {
       <span className="grid size-9 place-items-center rounded-xl bg-brand-900 text-white shadow-sm">
         <FileSearch className="size-5" aria-hidden="true" />
       </span>
-      <span className="text-base font-semibold tracking-tight text-slate-950">
-        CVMatch <span className="text-brand-600">AI</span>
+      <span className="text-base font-semibold tracking-tight text-slate-950 dark:text-slate-100">
+        CVMatch <span className="text-brand-600 dark:text-brand-400">AI</span>
       </span>
     </Link>
   )

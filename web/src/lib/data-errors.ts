@@ -52,6 +52,46 @@ export class ResumeDeleteIncompleteError extends Error {
   }
 }
 
+export class AnalysisTriggerError extends Error {
+  readonly code: string
+
+  constructor(code: string, message?: string) {
+    super(message || getFunctionErrorMessage(code))
+    this.name = 'AnalysisTriggerError'
+    this.code = code
+  }
+}
+
+export const FUNCTION_ERROR_MESSAGES: Record<string, string> = {
+  MISSING_RESUME_ID: 'Please select a CV before running an analysis.',
+  MISSING_JOB_ID: 'Please select a job before running an analysis.',
+  RESUME_NOT_FOUND: 'The selected CV could not be found or you do not have permission to access it.',
+  JOB_NOT_FOUND: 'The selected job could not be found or you do not have permission to access it.',
+  PDF_EXTRACTION_FAILED: 'Could not read text from the CV. Please ensure it is a valid, readable PDF.',
+  PDF_TEXT_NOT_FOUND:
+    'The uploaded PDF contains no extractable text. Scanned or image-only PDFs are not supported. Please upload a text-based PDF.',
+  INVALID_FILE: 'The selected CV file is invalid or could not be processed as a PDF.',
+  ACCESS_DENIED:
+    'Authentication required or access to this CV or job was denied. Please check your permissions or sign in again.',
+  AI_RATE_LIMIT:
+    'The AI analysis service is temporarily busy due to rate limits. Please wait a few moments and try again.',
+  AI_PROVIDER_ERROR:
+    'The AI analysis service is temporarily unavailable. Please try again shortly.',
+  ANALYSIS_VALIDATION_ERROR:
+    'The analysis output could not be validated. Please retry running the analysis.',
+  GEMINI_TIMEOUT: 'The AI analysis timed out. Please try again in a few moments.',
+  GEMINI_ERROR: 'The AI analysis service is temporarily unavailable. Please try again.',
+  UNAUTHORIZED: 'Your session has expired. Please sign in again.',
+  INTERNAL_ERROR: 'An unexpected error occurred during CV analysis. Please try again.',
+}
+
+export function getFunctionErrorMessage(errorCode: string | null | undefined): string {
+  if (!errorCode) {
+    return 'Analysis failed. Please try again.'
+  }
+  return FUNCTION_ERROR_MESSAGES[errorCode] ?? 'An error occurred during CV analysis. Please try again.'
+}
+
 const ROW_NOT_FOUND_TYPES = new Set(['row_not_found', 'document_not_found'])
 const ROW_CONFLICT_TYPES = new Set(['row_already_exists', 'document_already_exists'])
 
@@ -114,7 +154,8 @@ export function getDataErrorMessage(error: unknown): string {
     error instanceof DataNotFoundError ||
     error instanceof DataValidationError ||
     error instanceof ResumeUploadError ||
-    error instanceof ResumeDeleteIncompleteError
+    error instanceof ResumeDeleteIncompleteError ||
+    error instanceof AnalysisTriggerError
   ) {
     return error.message
   }

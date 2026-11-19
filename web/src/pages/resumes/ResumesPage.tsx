@@ -1,6 +1,6 @@
-import { FilePlus2, FileText, LockKeyhole, Trash2 } from 'lucide-react'
+import { FilePlus2, FileText, LockKeyhole, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { ButtonLink } from '../../components/common/ButtonLink'
 import { EmptyState } from '../../components/common/EmptyState'
@@ -154,18 +154,27 @@ export function ResumesPage() {
                     </div>
                   </div>
 
-                  <Button
-                    variant="ghost"
-                    className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                    onClick={() => {
-                      setDeletionError(null)
-                      setDeletionNotice(null)
-                      setResumeToDelete(resume)
-                    }}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    Delete
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/analyses/new?resumeId=${resume.id}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand-700"
+                    >
+                      <Sparkles className="size-3.5 text-brand-600" />
+                      Analyze
+                    </Link>
+                    <Button
+                      variant="ghost"
+                      className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                      onClick={() => {
+                        setDeletionError(null)
+                        setDeletionNotice(null)
+                        setResumeToDelete(resume)
+                      }}
+                    >
+                      <Trash2 className="size-4" aria-hidden="true" />
+                      Delete
+                    </Button>
+                  </div>
                 </div>
               </li>
             ))}

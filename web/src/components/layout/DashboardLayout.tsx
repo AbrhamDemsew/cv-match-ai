@@ -6,6 +6,7 @@ import { getAuthErrorMessage } from '../../lib/auth-errors'
 import { Brand } from '../layout/Brand'
 import { SkipLink } from '../layout/SkipLink'
 import { DashboardSidebar } from '../dashboard/DashboardSidebar'
+import { ThemeToggle } from '../common/ThemeToggle'
 
 export function DashboardLayout() {
   const { logout } = useAuth()
@@ -40,10 +41,10 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50">
+    <div className="min-h-dvh bg-slate-50 dark:bg-slate-950">
       <SkipLink />
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-slate-200 lg:block">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-72 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
         <DashboardSidebar
           onLogout={() => void handleLogout()}
           logoutError={logoutError}
@@ -51,30 +52,39 @@ export function DashboardLayout() {
       </aside>
 
       <div className="lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur lg:hidden">
-          <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
-            <Brand />
-            <button
-              type="button"
-              onClick={() => setMobileOpen((open) => !open)}
-              className="grid size-10 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
-              aria-expanded={mobileOpen}
-              aria-controls="dashboard-mobile-navigation"
-              aria-label={mobileOpen ? 'Close workspace menu' : 'Open workspace menu'}
-            >
-              {mobileOpen ? (
-                <X className="size-5" aria-hidden="true" />
-              ) : (
-                <Menu className="size-5" aria-hidden="true" />
-              )}
-            </button>
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div className="lg:hidden">
+              <Brand />
+            </div>
+            <div className="hidden lg:flex lg:items-center lg:gap-2.5 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span>Workspace</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <ThemeToggle />
+              <button
+                type="button"
+                onClick={() => setMobileOpen((open) => !open)}
+                className="grid size-10 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 lg:hidden"
+                aria-expanded={mobileOpen}
+                aria-controls="dashboard-mobile-navigation"
+                aria-label={mobileOpen ? 'Close workspace menu' : 'Open workspace menu'}
+              >
+                {mobileOpen ? (
+                  <X className="size-5" aria-hidden="true" />
+                ) : (
+                  <Menu className="size-5" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
         </header>
 
         {mobileOpen ? (
           <div
             id="dashboard-mobile-navigation"
-            className="border-b border-slate-200 bg-white lg:hidden"
+            className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:hidden"
           >
             <div className="h-[calc(100dvh-4rem)] overflow-y-auto">
               <DashboardSidebar

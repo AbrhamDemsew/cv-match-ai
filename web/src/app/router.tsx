@@ -70,6 +70,21 @@ const SettingsPage = lazy(() =>
     default: module.SettingsPage,
   })),
 )
+const AnalysesPage = lazy(() =>
+  import('../pages/analyses/AnalysesPage').then((module) => ({
+    default: module.AnalysesPage,
+  })),
+)
+const NewAnalysisPage = lazy(() =>
+  import('../pages/analyses/NewAnalysisPage').then((module) => ({
+    default: module.NewAnalysisPage,
+  })),
+)
+const AnalysisDetailPage = lazy(() =>
+  import('../pages/analyses/AnalysisDetailPage').then((module) => ({
+    default: module.AnalysisDetailPage,
+  })),
+)
 
 export function AppRouter() {
   return (
@@ -100,6 +115,9 @@ export function AppRouter() {
             <Route path="jobs/new" element={<NewJobPage />} />
             <Route path="jobs/:jobId" element={<JobDetailPage />} />
             <Route path="jobs/:jobId/edit" element={<EditJobPage />} />
+            <Route path="analyses" element={<AnalysesPage />} />
+            <Route path="analyses/new" element={<NewAnalysisPage />} />
+            <Route path="analyses/:analysisId" element={<AnalysisDetailPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>

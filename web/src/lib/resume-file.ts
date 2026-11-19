@@ -92,3 +92,18 @@ export async function validateResumeFile(file: File): Promise<ResumeFileValidati
 
   return { valid: true }
 }
+
+/**
+ * Only CVs that have successfully completed text extraction can be evaluated.
+ */
+export function isResumeEligibleForAnalysis(
+  resume: { extractionStatus?: string | null } | null | undefined,
+): boolean {
+  return resume?.extractionStatus === 'completed'
+}
+
+export function filterEligibleResumes<T extends { extractionStatus?: string | null }>(
+  resumes: T[],
+): T[] {
+  return resumes.filter((r) => r.extractionStatus === 'completed')
+}

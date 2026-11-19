@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '../common/Button'
 import { ButtonLink } from '../common/ButtonLink'
 import { Brand } from '../layout/Brand'
+import { ThemeToggle } from '../common/ThemeToggle'
 
 interface AuthSessionErrorProps {
   message: string
@@ -22,10 +23,11 @@ export function AuthSessionError({ message, onRetry }: AuthSessionErrorProps) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-dvh flex-col bg-slate-50 dark:bg-slate-950">
+      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Brand />
+          <ThemeToggle />
         </div>
       </header>
 

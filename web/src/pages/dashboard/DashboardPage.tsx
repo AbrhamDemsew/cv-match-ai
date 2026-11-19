@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BarChart3,
   BriefcaseBusiness,
   FileSearch,
   FileText,
@@ -21,22 +22,17 @@ import { useJobs } from '../../hooks/use-jobs'
 import { usePageTitle } from '../../hooks/use-page-title'
 import { useProfile } from '../../hooks/use-profile'
 import { useResumes } from '../../hooks/use-resumes'
+import { useAnalyses } from '../../hooks/use-analyses'
 import { DATA_LIST_LIMIT } from '../../lib/data-constants'
 import { environment } from '../../lib/env'
 import { getInitials } from '../../utils/user'
 
 const upcomingPhases = [
   {
-    title: 'PDF extraction and requirement matching',
+    title: 'Downloadable PDF reports',
     description:
-      'Extract evidence from a CV and compare it with each saved requirement in a trusted Appwrite Function.',
-    badge: 'Planned',
-  },
-  {
-    title: 'Explainable results and reports',
-    description:
-      'Review scores based on evidence, gaps, recommendations, and downloadable PDF reports.',
-    badge: 'Planned',
+      'Export explainable analysis summaries, requirement breakdowns, and recommendations as PDF documents.',
+    badge: 'Phase 7',
   },
 ] as const
 
@@ -62,6 +58,12 @@ export function DashboardPage() {
     isError: jobsError,
     errorMessage: jobsErrorMessage,
   } = useJobs()
+  const {
+    analyses,
+    isLoading: analysesLoading,
+    isError: analysesError,
+    errorMessage: analysesErrorMessage,
+  } = useAnalyses()
 
   const displayName = profile?.displayName || user?.name.trim() || user?.email || 'there'
   const firstName = displayName.split(/\s+/)[0] || 'there'
@@ -83,13 +85,24 @@ export function DashboardPage() {
         : jobs.length >= DATA_LIST_LIMIT
           ? `${DATA_LIST_LIMIT}+`
           : String(jobs.length)
+  const analysisCount = !environment.isDataConfigured
+    ? '—'
+    : analysesLoading
+      ? '…'
+      : analysesError
+        ? '—'
+        : analyses.length >= DATA_LIST_LIMIT
+          ? `${DATA_LIST_LIMIT}+`
+          : String(analyses.length)
   const workspaceError = profileError
     ? profileErrorMessage
     : resumesError
       ? resumesErrorMessage
       : jobsError
         ? jobsErrorMessage
-        : null
+        : analysesError
+          ? analysesErrorMessage
+          : null
   const profileStatus = !environment.isDataConfigured
     ? 'Not configured'
     : profileError
@@ -105,10 +118,14 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="Dashboard"
         title={`Welcome back, ${firstName}.`}
-        description="Your private CV library and saved job opportunities are ready. Analysis and reports remain intentionally unavailable until their phases are implemented."
+        description="Your private CV library, saved job opportunities, and AI-powered compatibility analyses are ready."
         actions={
           <>
-            <ButtonLink to="/resumes/new">
+            <ButtonLink to="/analyses/new">
+              <Sparkles className="size-4" aria-hidden="true" />
+              Analyze CV
+            </ButtonLink>
+            <ButtonLink to="/resumes/new" variant="secondary">
               <UploadCloud className="size-4" aria-hidden="true" />
               Upload CV
             </ButtonLink>
@@ -146,7 +163,7 @@ export function DashboardPage() {
                 fabricated.
               </p>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <div className="mt-5 grid gap-4 sm:grid-cols-3">
                 <Link
                   to="/resumes"
                   className="group rounded-xl border border-slate-200 bg-slate-50 p-5 transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
@@ -190,19 +207,43 @@ export function DashboardPage() {
                     />
                   </p>
                 </Link>
+
+                <Link
+                  to="/analyses"
+                  className="group rounded-xl border border-slate-200 bg-slate-50 p-5 transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="grid size-10 place-items-center rounded-xl bg-white text-brand-700 ring-1 ring-slate-200">
+                      <BarChart3 className="size-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-3xl font-semibold tracking-tight text-slate-950">
+                      {analysisCount}
+                    </span>
+                  </div>
+                  <p className="mt-4 text-sm font-semibold text-slate-900">CV Analyses</p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                    View results
+                    <ArrowRight
+                      className="size-3.5 transition-transform group-hover:translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </p>
+                </Link>
               </div>
 
-              <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4">
+              <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50/50 p-5 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
-                  <Sparkles className="mt-0.5 size-4.5 shrink-0 text-slate-400" aria-hidden="true" />
+                  <Sparkles className="mt-0.5 size-5 shrink-0 text-brand-700" aria-hidden="true" />
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">Analysis is not available yet</p>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      The workspace will not display a compatibility score until the trusted
-                      extraction, matching, and report phases are implemented.
+                    <p className="text-sm font-semibold text-slate-900">Run an AI-Powered Analysis</p>
+                    <p className="mt-1 text-xs leading-5 text-slate-600">
+                      Evaluate candidates with deterministic scoring, category breakdowns, and ATS readiness checks.
                     </p>
                   </div>
                 </div>
+                <ButtonLink to="/analyses/new" className="text-xs">
+                  Start Analysis
+                </ButtonLink>
               </div>
             </section>
 

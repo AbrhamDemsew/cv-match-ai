@@ -1,6 +1,7 @@
 import { BadgeCheck, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { Link, Outlet } from 'react-router-dom'
 import { Brand } from '../layout/Brand'
+import { ThemeToggle } from '../common/ThemeToggle'
 
 const assurances = [
   {
@@ -21,16 +22,19 @@ const copyrightYear = new Date().getFullYear()
 
 export function AuthLayout() {
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
+    <div className="flex min-h-dvh flex-col bg-slate-50 dark:bg-slate-950">
+      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Brand />
-          <Link
-            to="/"
-            className="text-sm font-medium text-slate-600 transition-colors hover:text-brand-700"
-          >
-            Back to overview
-          </Link>
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <Link
+              to="/"
+              className="text-sm font-medium text-slate-600 transition-colors hover:text-brand-700 dark:text-slate-400 dark:hover:text-brand-400"
+            >
+              Back to overview
+            </Link>
+          </div>
         </div>
       </header>
 

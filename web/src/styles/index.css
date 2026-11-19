@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
@@ -25,10 +27,15 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   body {
-    @apply bg-slate-50 font-sans text-slate-700 antialiased;
+    @apply bg-slate-50 font-sans text-slate-700 antialiased dark:bg-slate-950 dark:text-slate-200;
     margin: 0;
     min-width: 320px;
     text-rendering: optimizeLegibility;
@@ -47,7 +54,152 @@
     background-color: var(--color-brand-200);
     color: var(--color-brand-950);
   }
+
+  .dark ::selection {
+    background-color: var(--color-brand-800);
+    color: var(--color-brand-100);
+  }
 }
+
+/* Dark mode utility enhancements for consistent theme styling */
+.dark {
+  /* Headers, navigation bars, and translucent surfaces */
+  header.sticky,
+  header.border-b,
+  .bg-white\/95 {
+    background-color: rgba(15, 23, 42, 0.95);
+    border-color: #1e293b;
+  }
+
+  .border-slate-200\/80 {
+    border-color: rgba(30, 41, 59, 0.8);
+  }
+
+  /* Surfaces */
+  .bg-white {
+    background-color: #0f172a;
+  }
+
+  .bg-slate-50 {
+    background-color: #020617;
+  }
+
+  .bg-slate-100 {
+    background-color: #1e293b;
+  }
+
+  /* Borders */
+  .border-slate-100,
+  .border-slate-200 {
+    border-color: #1e293b;
+  }
+
+  .border-slate-300 {
+    border-color: #334155;
+  }
+
+  /* Text colors */
+  .text-slate-950,
+  .text-slate-900 {
+    color: #f8fafc;
+  }
+
+  .text-slate-800,
+  .text-slate-700 {
+    color: #e2e8f0;
+  }
+
+  .text-slate-600 {
+    color: #94a3b8;
+  }
+
+  .text-slate-500 {
+    color: #64748b;
+  }
+
+  /* Interactive / hover states */
+  .hover\:bg-slate-50:hover {
+    background-color: #1e293b;
+  }
+
+  .hover\:bg-slate-100:hover {
+    background-color: #1e293b;
+  }
+
+  .hover\:text-slate-950:hover,
+  .hover\:text-slate-900:hover {
+    color: #ffffff;
+  }
+
+  /* Form controls */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    background-color: #0f172a;
+    color: #f8fafc;
+    border-color: #334155;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #64748b;
+  }
+
+  /* Tones */
+  .bg-brand-50 {
+    background-color: rgba(30, 58, 138, 0.3);
+  }
+  .text-brand-900,
+  .text-brand-800,
+  .text-brand-700 {
+    color: #93c5fd;
+  }
+  .border-brand-200 {
+    border-color: rgba(30, 64, 175, 0.4);
+  }
+
+  .bg-emerald-50 {
+    background-color: rgba(6, 78, 59, 0.3);
+  }
+  .text-emerald-900,
+  .text-emerald-800,
+  .text-emerald-700 {
+    color: #6ee7b7;
+  }
+  .border-emerald-200 {
+    border-color: rgba(6, 95, 70, 0.4);
+  }
+
+  .bg-amber-50 {
+    background-color: rgba(120, 53, 15, 0.3);
+  }
+  .text-amber-900,
+  .text-amber-800,
+  .text-amber-700 {
+    color: #fcd34d;
+  }
+  .border-amber-200 {
+    border-color: rgba(146, 64, 14, 0.4);
+  }
+
+  .bg-rose-50 {
+    background-color: rgba(136, 19, 55, 0.3);
+  }
+  .text-rose-900,
+  .text-rose-800,
+  .text-rose-700 {
+    color: #fda4af;
+  }
+  .border-rose-200 {
+    border-color: rgba(190, 18, 60, 0.4);
+  }
+
+  /* Skeleton animation */
+  .bg-slate-200 {
+    background-color: #334155;
+  }
+}
+
 
 @media (prefers-reduced-motion: reduce) {
   html {

@@ -5,4 +5,10 @@ export const dataQueryKeys = {
   resumes: (userId: string) => ['resumes', userId] as const,
   jobs: (userId: string) => ['jobs', userId] as const,
   job: (userId: string, jobId: string) => ['jobs', userId, jobId] as const,
+  analyses: (userId: string) => ['analyses', userId] as const,
+  analysis: (userId: string, analysisId: string) => ['analyses', userId, analysisId] as const,
+  analysisDetails: (userId: string, analysisId: string) =>
+    ['analyses', userId, analysisId, 'details'] as const,
+  requirementMatches: (analysisId: string) => ['requirementMatches', analysisId] as const,
+  recommendations: (analysisId: string) => ['recommendations', analysisId] as const,
 } as const

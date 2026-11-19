@@ -1,4 +1,4 @@
-import { ArrowLeft, BriefcaseBusiness, CalendarClock, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, BriefcaseBusiness, CalendarClock, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
@@ -74,8 +74,15 @@ export function JobDetailPage() {
             {job && !isError ? (
               <>
                 <Link
-                  to={`/jobs/${job.id}/edit`}
+                  to={`/analyses/new?jobId=${job.id}`}
                   className="inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-800"
+                >
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  Analyze a CV
+                </Link>
+                <Link
+                  to={`/jobs/${job.id}/edit`}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
                 >
                   <Pencil className="size-4" aria-hidden="true" />
                   Edit job

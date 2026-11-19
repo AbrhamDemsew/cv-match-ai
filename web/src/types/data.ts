@@ -1,6 +1,9 @@
 import type {
+  AnalysisStatus,
   JobRequirementCategory,
   JobRequirementImportance,
+  RecommendationPriority,
+  RequirementMatchStatus,
   ResumeExtractionStatus,
 } from '../lib/data-constants'
 
@@ -69,4 +72,53 @@ export interface JobInput {
   description: string
   responsibilities: string
   requirements: JobRequirementInput[]
+}
+
+export interface Analysis {
+  id: string
+  userId: string
+  resumeId: string
+  jobId: string
+  status: AnalysisStatus
+  scoringVersion: string
+  compatibilityScore: number | null
+  atsScore: number | null
+  requirementCoverage: number | null
+  modelId: string | null
+  errorCode: string | null
+  completedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RequirementMatch {
+  id: string
+  analysisId: string
+  requirementId: string
+  status: RequirementMatchStatus
+  matchScore: number
+  evidence: string | null
+  sourceSection: string | null
+  explanation: string | null
+  sourcePage: number | null
+  createdAt: string
+}
+
+export interface Recommendation {
+  id: string
+  analysisId: string
+  category: string
+  priority: RecommendationPriority
+  title: string
+  description: string
+  suggestedAction: string | null
+  createdAt: string
+}
+
+export interface AnalysisDetails {
+  analysis: Analysis
+  job: JobWithRequirements
+  resume: Resume
+  matches: RequirementMatch[]
+  recommendations: Recommendation[]
 }

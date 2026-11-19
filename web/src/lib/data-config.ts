@@ -1,20 +1,9 @@
 import { environment } from './env'
 import { DataConfigurationError } from './data-errors'
+import { TABLE_IDS } from './data-constants'
 
-/**
- * Stable table and bucket IDs from instruction.md. Keeping them here prevents
- * IDs from being scattered through pages and service modules.
- */
-export const TABLE_IDS = {
-  profiles: 'profiles',
-  resumes: 'resumes',
-  jobs: 'jobs',
-  jobRequirements: 'job_requirements',
-  analyses: 'analyses',
-  requirementMatches: 'requirement_matches',
-  recommendations: 'recommendations',
-  reports: 'reports',
-} as const
+export { TABLE_IDS }
+
 
 export function requireDatabaseId(): string {
   if (!environment.databaseId) {
@@ -34,6 +23,16 @@ export function requireResumesBucketId(): string {
   }
 
   return environment.resumesBucketId
+}
+
+export function requireAnalyzeFunctionId(): string {
+  if (!environment.analyzeFunctionId) {
+    throw new DataConfigurationError(
+      'The CV analysis function ID is missing. Add VITE_APPWRITE_ANALYZE_FUNCTION_ID and restart the dev server.',
+    )
+  }
+
+  return environment.analyzeFunctionId
 }
 
 export function isDataConfigured(): boolean {
