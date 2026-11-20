@@ -18,10 +18,14 @@ import os
 import sys
 from typing import Any
 
-# Ensure vendored dependencies are available in search path
-_vendor_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "vendor"))
-if os.path.isdir(_vendor_path) and _vendor_path not in sys.path:
-    sys.path.insert(0, _vendor_path)
+# Ensure function root and vendored dependencies are available in search path
+_src_dir = os.path.dirname(os.path.abspath(__file__))
+_root_dir = os.path.abspath(os.path.join(_src_dir, ".."))
+_vendor_dir = os.path.join(_root_dir, "vendor")
+
+for _p in (_root_dir, _vendor_dir):
+    if os.path.isdir(_p) and _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from cvmatch_core.exceptions import CVMatchCoreError
 from cvmatch_core.models.extraction import ExtractionStatus

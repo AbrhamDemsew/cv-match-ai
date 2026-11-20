@@ -94,16 +94,56 @@ export async function validateResumeFile(file: File): Promise<ResumeFileValidati
 }
 
 /**
- * Only CVs that have successfully completed text extraction can be evaluated.
+ * Check whether a CV is eligible for compatibility analysis.
+ *
+ * - Completed CVs have already been extracted and are eligible.
+ * - Pending CVs are eligible because the backend analyze-cv Function automatically
+ *   extracts and validates their PDF text during analysis.
+ * - Processing, failed, missing, or unknown status CVs are ineligible.
  */
 export function isResumeEligibleForAnalysis(
   resume: { extractionStatus?: string | null } | null | undefined,
 ): boolean {
-  return resume?.extractionStatus === 'completed'
+  if (!resume?.extractionStatus) {
+    return false
+  }
+  return resume.extractionStatus === 'completed' || resume.extractionStatus === 'pending'
 }
 
 export function filterEligibleResumes<T extends { extractionStatus?: string | null }>(
   resumes: T[],
 ): T[] {
-  return resumes.filter((r) => r.extractionStatus === 'completed')
+  return resumes.filter(isResumeEligibleForAnalysis)
+}
+
+export interface ResolvePreselectedResumeResult<T> {
+  selectedResumeId: string
+  ineligibleResume: T | null
+}
+
+/**
+ * Safely resolves a URL preselected resume ID against the user's resumes.
+ *
+ * If the preselected resume is eligible (completed or pending), it is returned
+ * as the selectedResumeId. If found but ineligible (processing, failed, unknown),
+ * selectedResumeId is empty and ineligibleResume is populated so the UI can warn
+ * the user without allowing submission.
+ */
+export function resolvePreselectedResume<
+  T extends { id: string; extractionStatus?: string | null },
+>(
+  resumes: T[],
+  prefilledResumeId: string | null | undefined,
+): ResolvePreselectedResumeResult<T> {
+  if (!prefilledResumeId) {
+    return { selectedResumeId: '', ineligibleResume: null }
+  }
+  const found = resumes.find((r) => r.id === prefilledResumeId)
+  if (!found) {
+    return { selectedResumeId: '', ineligibleResume: null }
+  }
+  if (isResumeEligibleForAnalysis(found)) {
+    return { selectedResumeId: found.id, ineligibleResume: null }
+  }
+  return { selectedResumeId: '', ineligibleResume: found }
 }

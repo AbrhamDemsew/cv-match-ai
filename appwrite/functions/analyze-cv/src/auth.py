@@ -60,6 +60,34 @@ def extract_caller_identity(headers: Mapping[str, Any]) -> CallerIdentity:
     return CallerIdentity(user_id=user_id, user_jwt=user_jwt)
 
 
+def _extract_user_id_from_account(account_data: Any) -> str | None:
+    """
+    Extract authenticated user ID from an Appwrite Account response.
+
+    Supports both:
+    1. Typed Appwrite SDK User model (which exposes `id` attribute, no `.get()` method).
+    2. Plain dictionaries (used by mocks or raw API representations with `$id` or `id`).
+    """
+    if isinstance(account_data, dict):
+        uid = account_data.get("$id") or account_data.get("id")
+        return str(uid).strip() if uid else None
+
+    # Appwrite Python SDK v28.0+ User model exposes `id` attribute
+    if hasattr(account_data, "id") and getattr(account_data, "id", None):
+        return str(account_data.id).strip()
+
+    if hasattr(account_data, "$id") and getattr(account_data, "$id", None):
+        return str(getattr(account_data, "$id")).strip()
+
+    if hasattr(account_data, "to_dict") and callable(account_data.to_dict):
+        d = account_data.to_dict()
+        if isinstance(d, dict):
+            uid = d.get("$id") or d.get("id")
+            return str(uid).strip() if uid else None
+
+    return None
+
+
 def verify_caller_identity(
     headers: Mapping[str, Any],
     user_client: Client,
@@ -103,7 +131,7 @@ def verify_caller_identity(
             "Authentication verification could not be completed."
         ) from exc
 
-    verified_user_id = account_data.get("$id") or account_data.get("id")
+    verified_user_id = _extract_user_id_from_account(account_data)
     if not verified_user_id or verified_user_id != identity.user_id:
         logger.warning(
             "Identity mismatch: token subject (%s) does not match execution user (%s).",

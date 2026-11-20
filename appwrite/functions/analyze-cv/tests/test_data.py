@@ -4,6 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from appwrite.exception import AppwriteException
+from appwrite.models.document import Document
+from appwrite.models.document_list import DocumentList
 from src.data import (
     download_resume_pdf,
     get_job,
@@ -11,6 +13,8 @@ from src.data import (
     get_resume,
     make_server_client,
     make_user_client,
+    normalize_document,
+    normalize_document_list,
     update_resume_extraction_status,
 )
 from src.exceptions import (
@@ -26,6 +30,175 @@ def test_make_clients() -> None:
 
     s_client = make_server_client("key_secret", "https://endpoint/v1", "proj_123")
     assert s_client is not None
+
+
+def test_normalize_document_sdk_model() -> None:
+    raw = {
+        "$id": "doc_123",
+        "$collectionId": "resumes",
+        "$databaseId": "default",
+        "$createdAt": "2026-01-01",
+        "$updatedAt": "2026-01-01",
+        "$permissions": ["read(\"any\")"],
+        "user_id": "usr_abc",
+        "storage_file_id": "file_xyz",
+        "original_filename": "cv.pdf",
+    }
+    sdk_doc = Document.with_data(raw)
+    normalized = normalize_document(sdk_doc)
+
+    assert normalized["$id"] == "doc_123"
+    assert normalized["id"] == "doc_123"
+    assert normalized["user_id"] == "usr_abc"
+    assert normalized["storage_file_id"] == "file_xyz"
+    assert normalized["original_filename"] == "cv.pdf"
+    assert normalized.get("user_id") == "usr_abc"
+    assert normalized.get("$id") == "doc_123"
+
+
+def test_normalize_document_dict() -> None:
+    raw = {"$id": "doc_456", "user_id": "usr_def", "title": "Lead"}
+    normalized = normalize_document(raw)
+    assert normalized == raw
+
+
+def test_normalize_document_empty_or_malformed() -> None:
+    assert normalize_document({}) == {}
+    assert normalize_document(None) == {}
+    assert normalize_document("string_not_doc") == {}
+
+
+def test_normalize_document_list_sdk_model() -> None:
+    raw_list = {
+        "total": 2,
+        "documents": [
+            {"$id": "req_1", "job_id": "job_1", "requirement": "Python"},
+            {"$id": "req_2", "job_id": "job_1", "requirement": "SQL"},
+        ],
+    }
+    sdk_doc_list = DocumentList.with_data(raw_list)
+    normalized_list = normalize_document_list(sdk_doc_list)
+
+    assert len(normalized_list) == 2
+    assert normalized_list[0]["$id"] == "req_1"
+    assert normalized_list[0]["id"] == "req_1"
+    assert normalized_list[0]["requirement"] == "Python"
+    assert normalized_list[1]["$id"] == "req_2"
+    assert normalized_list[1]["requirement"] == "SQL"
+
+
+def test_normalize_document_list_dict() -> None:
+    raw = {"documents": [{"$id": "req_1", "skill": "React"}]}
+    res = normalize_document_list(raw)
+    assert len(res) == 1
+    assert res[0]["$id"] == "req_1"
+
+
+def test_normalize_document_list_empty_or_malformed() -> None:
+    assert normalize_document_list({}) == []
+    assert normalize_document_list(None) == []
+    assert normalize_document_list({"documents": "not_a_list"}) == []
+
+
+@patch("src.data.Databases")
+def test_get_resume_with_sdk_document_model_success(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = Document.with_data(
+        {
+            "$id": "res_model_1",
+            "$collectionId": "resumes",
+            "user_id": "user_123",
+            "storage_file_id": "file_model_abc",
+        }
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    doc = get_resume(mock_client, "cvmatch", "res_model_1", "user_123")
+    assert doc["$id"] == "res_model_1"
+    assert doc["id"] == "res_model_1"
+    assert doc["user_id"] == "user_123"
+    assert doc["storage_file_id"] == "file_model_abc"
+    assert doc.get("user_id") == "user_123"
+
+
+@patch("src.data.Databases")
+def test_get_resume_with_sdk_document_model_ownership_mismatch(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = Document.with_data(
+        {
+            "$id": "res_model_1",
+            "$collectionId": "resumes",
+            "user_id": "other_attacker",
+        }
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    with pytest.raises(ResumeNotFoundError):
+        get_resume(mock_client, "cvmatch", "res_model_1", "user_123")
+
+
+@patch("src.data.Databases")
+def test_get_job_with_sdk_document_model_success(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = Document.with_data(
+        {
+            "$id": "job_model_1",
+            "$collectionId": "jobs",
+            "user_id": "user_123",
+            "title": "Staff Engineer",
+            "description": "Build high-scale systems",
+        }
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    doc = get_job(mock_client, "cvmatch", "job_model_1", "user_123")
+    assert doc["$id"] == "job_model_1"
+    assert doc["title"] == "Staff Engineer"
+    assert doc.get("description") == "Build high-scale systems"
+
+
+@patch("src.data.Databases")
+def test_get_job_with_sdk_document_model_ownership_mismatch(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = Document.with_data(
+        {
+            "$id": "job_model_1",
+            "$collectionId": "jobs",
+            "user_id": "other_attacker",
+            "title": "Staff Engineer",
+        }
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    with pytest.raises(JobNotFoundError):
+        get_job(mock_client, "cvmatch", "job_model_1", "user_123")
+
+
+@patch("src.data.Databases")
+def test_get_job_requirements_with_sdk_document_list_success(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.list_documents.return_value = DocumentList.with_data(
+        {
+            "total": 2,
+            "documents": [
+                {"$id": "req_1", "job_id": "job_1", "description": "Python"},
+                {"$id": "req_2", "job_id": "job_1", "description": "SQL"},
+            ],
+        }
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    reqs = get_job_requirements(mock_client, "cvmatch", "job_1")
+    assert len(reqs) == 2
+    assert reqs[0]["$id"] == "req_1"
+    assert reqs[0]["description"] == "Python"
+    assert reqs[1]["$id"] == "req_2"
+    assert reqs[1]["description"] == "SQL"
 
 
 @patch("src.data.Databases")

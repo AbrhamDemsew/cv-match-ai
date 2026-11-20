@@ -44,6 +44,64 @@ def make_server_client(api_key: str, endpoint: str, project_id: str) -> Client:
     return client
 
 
+def normalize_document(doc: Any) -> dict[str, Any]:
+    """
+    Normalize an Appwrite Document model or raw dictionary into a flat dictionary.
+
+    Preserves document ID as both '$id' and 'id', and merges custom document attributes
+    from `data` into top-level keys for backwards and downstream compatibility.
+    """
+    if isinstance(doc, dict):
+        return doc
+
+    # Appwrite Python SDK Document model (AppwriteModel / BaseModel)
+    if hasattr(doc, "data") and hasattr(doc, "id"):
+        result = dict(doc.data) if isinstance(doc.data, dict) else {}
+        result["$id"] = doc.id
+        result["id"] = doc.id
+        if hasattr(doc, "collection_id"):
+            result["$collectionId"] = doc.collection_id
+        if hasattr(doc, "database_id"):
+            result["$databaseId"] = doc.database_id
+        if hasattr(doc, "permissions"):
+            result["$permissions"] = doc.permissions
+        return result
+
+    if hasattr(doc, "to_dict") and callable(doc.to_dict):
+        d = doc.to_dict()
+        if isinstance(d, dict):
+            nested_data = d.get("data")
+            if isinstance(nested_data, dict):
+                merged = dict(nested_data)
+                doc_id = d.get("$id", getattr(doc, "id", ""))
+                merged["$id"] = doc_id
+                merged["id"] = doc_id
+                return merged
+            return d
+
+    return {}
+
+
+def normalize_document_list(result: Any) -> list[dict[str, Any]]:
+    """
+    Extract and normalize documents from an Appwrite DocumentList model or dictionary.
+    """
+    if isinstance(result, dict):
+        raw_docs = result.get("documents", [])
+    elif hasattr(result, "documents"):
+        raw_docs = result.documents
+    elif hasattr(result, "to_dict") and callable(result.to_dict):
+        d = result.to_dict()
+        raw_docs = d.get("documents", []) if isinstance(d, dict) else []
+    else:
+        raw_docs = []
+
+    if not isinstance(raw_docs, (list, tuple)):
+        return []
+
+    return [normalize_document(doc) for doc in raw_docs]
+
+
 def get_resume(
     client: Client,
     database_id: str,
@@ -59,7 +117,7 @@ def get_resume(
     """
     databases = Databases(client)
     try:
-        doc = databases.get_document(database_id, "resumes", resume_id)
+        raw_doc = databases.get_document(database_id, "resumes", resume_id)
     except AppwriteException as exc:
         if exc.code == 404:
             raise ResumeNotFoundError() from exc
@@ -67,6 +125,8 @@ def get_resume(
             raise AccessDeniedError() from exc
         logger.error("Failed to read resume document %s: %s", resume_id, exc.message)
         raise InternalError("Database error reading resume.") from exc
+
+    doc = normalize_document(raw_doc)
 
     # Enforce explicit ownership check
     doc_user_id = doc.get("user_id")
@@ -138,7 +198,7 @@ def get_job(
     """
     databases = Databases(client)
     try:
-        doc = databases.get_document(database_id, "jobs", job_id)
+        raw_doc = databases.get_document(database_id, "jobs", job_id)
     except AppwriteException as exc:
         if exc.code == 404:
             raise JobNotFoundError() from exc
@@ -146,6 +206,8 @@ def get_job(
             raise AccessDeniedError() from exc
         logger.error("Failed to read job document %s: %s", job_id, exc.message)
         raise InternalError("Database error reading job.") from exc
+
+    doc = normalize_document(raw_doc)
 
     # Enforce explicit ownership check
     doc_user_id = doc.get("user_id")
@@ -177,7 +239,7 @@ def get_job_requirements(
                 Query.limit(100),
             ],
         )
-        return result.get("documents", [])
+        return normalize_document_list(result)
     except AppwriteException as exc:
         logger.error(
             "Failed to list job requirements for job %s: %s", job_id, exc.message

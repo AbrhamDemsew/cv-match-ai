@@ -25,6 +25,7 @@ import {
 import {
   isResumeEligibleForAnalysis,
   filterEligibleResumes,
+  resolvePreselectedResume,
 } from './resume-file.ts'
 
 test('pyRound implements banker’s rounding matching Python 3 round()', () => {
@@ -285,16 +286,23 @@ test('backend error-code mappings return specific actionable messages for Phase 
   }
 })
 
-test('isResumeEligibleForAnalysis validates resume extractionStatus strictly', () => {
-  // completed -> true
+test('isResumeEligibleForAnalysis allows completed and pending CVs and rejects invalid statuses', () => {
+  // Completed CV is eligible
   assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'completed' }), true)
 
-  // pending, processing, failed -> false
-  assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'pending' }), false)
+  // Pending CV is eligible (will be extracted by backend analyze-cv during execution)
+  assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'pending' }), true)
+
+  // Processing CV is ineligible
   assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'processing' }), false)
+
+  // Failed CV is ineligible
   assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'failed' }), false)
 
-  // null, undefined, missing -> false
+  // Missing or unknown status is ineligible
+  assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'unknown' }), false)
+  assert.equal(isResumeEligibleForAnalysis({ extractionStatus: 'invalid_status' }), false)
+  assert.equal(isResumeEligibleForAnalysis({ extractionStatus: '' }), false)
   assert.equal(isResumeEligibleForAnalysis({ extractionStatus: null }), false)
   assert.equal(isResumeEligibleForAnalysis({ extractionStatus: undefined }), false)
   assert.equal(isResumeEligibleForAnalysis({}), false)
@@ -302,7 +310,7 @@ test('isResumeEligibleForAnalysis validates resume extractionStatus strictly', (
   assert.equal(isResumeEligibleForAnalysis(undefined), false)
 })
 
-test('filterEligibleResumes only retains CVs with completed extractionStatus', () => {
+test('filterEligibleResumes retains completed and pending CVs while rejecting others', () => {
   const resumes = [
     { id: '1', originalFilename: 'cv1.pdf', extractionStatus: 'completed' },
     { id: '2', originalFilename: 'cv2.pdf', extractionStatus: 'pending' },
@@ -310,21 +318,76 @@ test('filterEligibleResumes only retains CVs with completed extractionStatus', (
     { id: '4', originalFilename: 'cv4.pdf', extractionStatus: 'failed' },
     { id: '5', originalFilename: 'cv5.pdf', extractionStatus: 'completed' },
     { id: '6', originalFilename: 'cv6.pdf', extractionStatus: null },
+    { id: '7', originalFilename: 'cv7.pdf', extractionStatus: 'unknown' },
   ]
 
   const eligible = filterEligibleResumes(resumes)
-  assert.equal(eligible.length, 2)
+  assert.equal(eligible.length, 3)
   assert.deepEqual(
     eligible.map((r) => r.id),
-    ['1', '5'],
+    ['1', '2', '5'],
   )
 
   // Empty when none eligible
   const noneEligible = filterEligibleResumes([
-    { id: '2', extractionStatus: 'pending' },
+    { id: '3', extractionStatus: 'processing' },
     { id: '4', extractionStatus: 'failed' },
+    { id: '6', extractionStatus: null },
+    { id: '7', extractionStatus: 'unknown' },
   ])
   assert.deepEqual(noneEligible, [])
+})
+
+test('resolvePreselectedResume handles pending, completed, and blocked statuses safely', () => {
+  const resumes = [
+    { id: 'cv-pending', originalFilename: 'pending.pdf', extractionStatus: 'pending' },
+    { id: 'cv-completed', originalFilename: 'completed.pdf', extractionStatus: 'completed' },
+    { id: 'cv-processing', originalFilename: 'processing.pdf', extractionStatus: 'processing' },
+    { id: 'cv-failed', originalFilename: 'failed.pdf', extractionStatus: 'failed' },
+    { id: 'cv-unknown', originalFilename: 'unknown.pdf', extractionStatus: 'corrupted_state' },
+    { id: 'cv-no-status', originalFilename: 'no-status.pdf', extractionStatus: null },
+  ]
+
+  // URL preselection of pending CV works
+  const pendingRes = resolvePreselectedResume(resumes, 'cv-pending')
+  assert.equal(pendingRes.selectedResumeId, 'cv-pending')
+  assert.equal(pendingRes.ineligibleResume, null)
+
+  // URL preselection of completed CV works
+  const completedRes = resolvePreselectedResume(resumes, 'cv-completed')
+  assert.equal(completedRes.selectedResumeId, 'cv-completed')
+  assert.equal(completedRes.ineligibleResume, null)
+
+  // URL preselection of processing CV remains blocked
+  const processingRes = resolvePreselectedResume(resumes, 'cv-processing')
+  assert.equal(processingRes.selectedResumeId, '')
+  assert.equal(processingRes.ineligibleResume?.id, 'cv-processing')
+  assert.equal(processingRes.ineligibleResume?.extractionStatus, 'processing')
+
+  // URL preselection of failed CV remains blocked
+  const failedRes = resolvePreselectedResume(resumes, 'cv-failed')
+  assert.equal(failedRes.selectedResumeId, '')
+  assert.equal(failedRes.ineligibleResume?.id, 'cv-failed')
+  assert.equal(failedRes.ineligibleResume?.extractionStatus, 'failed')
+
+  // URL preselection of unknown-status CV remains blocked
+  const unknownRes = resolvePreselectedResume(resumes, 'cv-unknown')
+  assert.equal(unknownRes.selectedResumeId, '')
+  assert.equal(unknownRes.ineligibleResume?.id, 'cv-unknown')
+
+  // URL preselection of null-status CV remains blocked
+  const noStatusRes = resolvePreselectedResume(resumes, 'cv-no-status')
+  assert.equal(noStatusRes.selectedResumeId, '')
+  assert.equal(noStatusRes.ineligibleResume?.id, 'cv-no-status')
+
+  // Empty or non-existent preselected ID
+  const emptyRes = resolvePreselectedResume(resumes, '')
+  assert.equal(emptyRes.selectedResumeId, '')
+  assert.equal(emptyRes.ineligibleResume, null)
+
+  const nonExistentRes = resolvePreselectedResume(resumes, 'non-existent-id')
+  assert.equal(nonExistentRes.selectedResumeId, '')
+  assert.equal(nonExistentRes.ineligibleResume, null)
 })
 
 interface MockDeleteCall {
