@@ -229,3 +229,46 @@ A newly created job posting with no requirements yet added.
 - `is_sparse_job`: `True`
 - `missing_categories`: All 6 categories.
 
+---
+
+## 9. Phase 7 Deployment — `generate-report` & Quota Hardening
+
+Phase 7 introduces the dedicated `generate-report` Python Function and per-user analysis quota enforcement in `analyze-cv`.
+
+### 9.1 Package Shared Core for Both Functions
+
+Running the packaging script from the repository root vendors `cvmatch_core` (including `cvmatch_core.reports`) into **both** `appwrite/functions/analyze-cv/vendor/` and `appwrite/functions/generate-report/vendor/`:
+
+```bash
+chmod +x scripts/package-function.sh
+./scripts/package-function.sh
+```
+
+### 9.2 Create and Configure `generate-report` in Appwrite Console
+
+| Setting | Value |
+|---|---|
+| **Name** | `generate-report` |
+| **Runtime** | `Python 3.12` (`python-3.12`) |
+| **Root Directory** | `appwrite/functions/generate-report` |
+| **Entrypoint** | `src/main.py` |
+| **Execute Permissions** | `Users` (authenticated users only) |
+| **Timeout** | `60` seconds |
+
+Configure the following environment variables on `generate-report`:
+
+- `APPWRITE_API_KEY`: Server key with scopes `databases.read`, `databases.write`, `files.read`, `files.write`
+- `APPWRITE_DATABASE_ID`: `cvmatch`
+- `APPWRITE_REPORTS_BUCKET_ID`: `<REPORTS_BUCKET_ID>` (private `reports` bucket ID)
+- `REPORT_APP_NAME`: `CVMatch AI` (optional)
+
+Do **not** set `GEMINI_API_KEY` on `generate-report`; PDF generation renders strictly from persisted Appwrite analysis records.
+
+### 9.3 Redeploy `analyze-cv` with Quota Hardening
+
+1. Ensure `scripts/package-function.sh` has been executed cleanly.
+2. In Appwrite Console, add/verify optional quota variables on `analyze-cv`:
+   - `ANALYSIS_QUOTA_HOURLY=10`
+   - `ANALYSIS_QUOTA_DAILY=30`
+3. Redeploy `analyze-cv` and confirm completed, queued, and quota-rejected executions handle `QUOTA_EXCEEDED` cleanly.
+

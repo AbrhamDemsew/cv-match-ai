@@ -4,7 +4,6 @@ import {
   FileSearch,
   FileText,
   LayoutDashboard,
-  LockKeyhole,
   LogOut,
   ServerCog,
   UserRound,
@@ -23,12 +22,9 @@ const primaryNavigation = [
   { to: '/resumes', label: 'CV library', icon: FileText, end: false },
   { to: '/jobs', label: 'Job opportunities', icon: BriefcaseBusiness, end: false },
   { to: '/analyses', label: 'CV analyses', icon: BarChart3, end: false },
+  { to: '/reports', label: 'PDF reports', icon: FileSearch, end: false },
   { to: '/settings', label: 'Profile & settings', icon: UserRound, end: false },
   { to: '/diagnostics', label: 'System check', icon: ServerCog, end: false },
-] as const
-
-const plannedNavigation = [
-  { label: 'Reports (Phase 7)', icon: FileSearch },
 ] as const
 
 interface DashboardSidebarProps {
@@ -81,26 +77,6 @@ export function DashboardSidebar({
               {item.label}
             </NavLink>
           ))}
-        </div>
-
-        <div className="mt-8 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-          <div className="flex items-center gap-2">
-            <LockKeyhole className="size-3.5 text-slate-400" aria-hidden="true" />
-            <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              Coming later
-            </p>
-          </div>
-          <ul className="mt-3 space-y-2.5">
-            {plannedNavigation.map((item) => (
-              <li key={item.label} className="flex items-center gap-2.5 text-sm text-slate-500 dark:text-slate-400">
-                <item.icon className="size-4 text-slate-400" aria-hidden="true" />
-                {item.label}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
-            Analysis and report tools appear after the trusted extraction and matching phases.
-          </p>
         </div>
       </nav>
 

@@ -11,4 +11,7 @@ export const dataQueryKeys = {
     ['analyses', userId, analysisId, 'details'] as const,
   requirementMatches: (analysisId: string) => ['requirementMatches', analysisId] as const,
   recommendations: (analysisId: string) => ['recommendations', analysisId] as const,
+  reports: (userId: string) => ['reports', userId] as const,
+  analysisReport: (userId: string, analysisId: string) =>
+    ['reports', userId, 'analysis', analysisId] as const,
 } as const

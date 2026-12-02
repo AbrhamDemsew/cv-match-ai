@@ -1,32 +1,35 @@
 #!/usr/bin/env bash
 # scripts/package-function.sh
-# Packages analyze-cv Appwrite Function by vendoring cvmatch_core and required local components.
+# Packages Appwrite Functions by vendoring shared cvmatch_core into each Function's vendor/ directory.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-FUNCTION_DIR="$REPO_ROOT/appwrite/functions/analyze-cv"
-VENDOR_DIR="$FUNCTION_DIR/vendor"
+CORE_SRC="$REPO_ROOT/packages/python_core/cvmatch_core"
 
-echo "=== Packaging analyze-cv Appwrite Function ==="
-echo "Repository root: $REPO_ROOT"
-echo "Target vendor directory: $VENDOR_DIR"
+vendor_function() {
+  local fn_name="$1"
+  local fn_dir="$REPO_ROOT/appwrite/functions/$fn_name"
+  local vendor_dir="$fn_dir/vendor"
 
-# Clean previous vendor build
-rm -rf "$VENDOR_DIR"
-mkdir -p "$VENDOR_DIR"
+  if [ ! -d "$fn_dir" ]; then
+    return 0
+  fi
 
-# Copy or install cvmatch_core into vendor directory
-echo "Vendoring cvmatch_core package..."
-cp -r "$REPO_ROOT/packages/python_core/cvmatch_core" "$VENDOR_DIR/"
+  echo "=== Packaging $fn_name Appwrite Function ==="
+  rm -rf "$vendor_dir"
+  mkdir -p "$vendor_dir"
 
-# Create vendor __init__.py
-touch "$VENDOR_DIR/__init__.py"
+  cp -r "$CORE_SRC" "$vendor_dir/"
+  touch "$vendor_dir/__init__.py"
 
-# Clean any pycache or pyc files from vendor
-find "$VENDOR_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-find "$VENDOR_DIR" -type f -name "*.pyc" -delete 2>/dev/null || true
+  find "$vendor_dir" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+  find "$vendor_dir" -type f -name "*.pyc" -delete 2>/dev/null || true
+
+  echo "Vendored cvmatch_core into $vendor_dir"
+}
+
+vendor_function "analyze-cv"
+vendor_function "generate-report"
 
 echo "=== Packaging Complete ==="
-echo "Vendored contents in $VENDOR_DIR:"
-ls -la "$VENDOR_DIR"

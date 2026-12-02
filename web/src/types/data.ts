@@ -122,3 +122,19 @@ export interface AnalysisDetails {
   matches: RequirementMatch[]
   recommendations: Recommendation[]
 }
+
+export interface Report {
+  id: string
+  userId: string
+  analysisId: string
+  storageFileId: string
+  createdAt: string
+}
+
+export interface GenerateReportResult {
+  reportId: string
+  analysisId: string
+  storageFileId: string
+  status: 'ready'
+  reused: boolean
+}

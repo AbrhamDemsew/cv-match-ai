@@ -117,10 +117,18 @@ export const FUNCTION_ERROR_MESSAGES: Record<string, string> = {
     'Authentication required or access to this CV or job was denied. Please check your permissions or sign in again.',
   AI_RATE_LIMIT:
     'The AI analysis service is temporarily busy due to rate limits. Please wait a few moments and try again.',
+  QUOTA_EXCEEDED:
+    'You have reached your CV analysis limit for now. Please wait before running another analysis.',
   AI_PROVIDER_ERROR:
     'The AI analysis service is temporarily unavailable. Please try again shortly.',
   ANALYSIS_VALIDATION_ERROR:
     'The analysis output could not be validated. Please retry running the analysis.',
+  ANALYSIS_NOT_COMPLETED:
+    'PDF reports are available only after the analysis has completed.',
+  REPORT_GENERATION_FAILED:
+    'Unable to generate the PDF compatibility report right now. Please try again.',
+  REPORT_PERSISTENCE_FAILED:
+    'The PDF report was generated but could not be saved. Please try again.',
   GEMINI_TIMEOUT: 'The AI analysis timed out. Please try again in a few moments.',
   GEMINI_ERROR: 'The AI analysis service is temporarily unavailable. Please try again.',
   ANALYSIS_NOT_FOUND: 'The analysis record was not found or you do not have permission to access it.',

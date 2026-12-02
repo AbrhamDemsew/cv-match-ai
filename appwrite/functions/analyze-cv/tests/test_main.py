@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import pytest
 from cvmatch_core.models.extraction import ExtractionResult, ExtractionStatus
 from src.auth import CallerIdentity
 from src.exceptions import (
@@ -9,6 +10,7 @@ from src.exceptions import (
     AIRateLimitError,
     AnalysisValidationError,
     JobNotFoundError,
+    QuotaExceededError,
     ResumeNotFoundError,
 )
 from src.main import main
@@ -20,6 +22,14 @@ from src.schemas import (
     RecommendationItem,
     RequirementMatchResult,
 )
+
+
+@pytest.fixture(autouse=True)
+def _default_quota_pass(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """Bypass real Appwrite quota queries across existing unit tests unless overridden."""
+    mock_fn = MagicMock(return_value=None)
+    monkeypatch.setattr("src.main.check_user_analysis_quota", mock_fn)
+    return mock_fn
 
 
 class MockContext:
@@ -980,3 +990,56 @@ def test_main_concurrent_execution_failed_during_ai(
     mock_save_matches.assert_not_called()
     mock_save_recs.assert_not_called()
     mock_update_completed.assert_not_called()
+
+
+@patch("src.main.update_analysis_failed")
+@patch("src.main.analyze_cv_with_gemini")
+@patch("src.main.download_resume_pdf")
+@patch("src.main.get_analysis")
+@patch("src.main.verify_caller_identity")
+@patch("src.main.load_config")
+def test_main_quota_exceeded_marks_precreated_failed_and_skips_gemini(
+    mock_load_cfg: MagicMock,
+    mock_verify_auth: MagicMock,
+    mock_get_analysis: MagicMock,
+    mock_download_pdf: MagicMock,
+    mock_ai: MagicMock,
+    mock_update_failed: MagicMock,
+    _default_quota_pass: MagicMock,
+) -> None:
+    mock_verify_auth.return_value = CallerIdentity("user_test_123", "jwt_token")
+    cfg = MagicMock()
+    cfg.appwrite_endpoint = "https://endpoint/v1"
+    cfg.appwrite_project_id = "project_1"
+    cfg.appwrite_api_key = "key_secret"
+    cfg.gemini_api_key = "gemini_secret"
+    cfg.gemini_model = "gemini-3.8-flash"
+    cfg.database_id = "cvmatch"
+    cfg.resumes_bucket_id = "resumes"
+    cfg.scoring_version = "1.0"
+    cfg.analysis_quota_hourly = 10
+    cfg.analysis_quota_daily = 30
+    mock_load_cfg.return_value = cfg
+
+    mock_get_analysis.return_value = {
+        "$id": "analysis_quota_1",
+        "user_id": "user_test_123",
+        "resume_id": "res_1",
+        "job_id": "job_1",
+        "status": "processing",
+    }
+    _default_quota_pass.side_effect = QuotaExceededError(
+        "Hourly analysis limit (10 per hour) reached. Please try again later."
+    )
+
+    context = MockContext(
+        body={"analysisId": "analysis_quota_1", "resumeId": "res_1", "jobId": "job_1"}
+    )
+    response = main(context)
+
+    assert response["status"] == 429
+    assert response["data"]["error"] == "QUOTA_EXCEEDED"
+    mock_download_pdf.assert_not_called()
+    mock_ai.assert_not_called()
+    mock_update_failed.assert_called_once()
+    assert mock_update_failed.call_args[0][4] == "QUOTA_EXCEEDED"

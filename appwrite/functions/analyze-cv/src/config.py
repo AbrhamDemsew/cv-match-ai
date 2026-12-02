@@ -13,6 +13,8 @@ from dataclasses import dataclass
 DEFAULT_PRIMARY_MODEL: str = "gemini-3.8-flash"
 DEFAULT_SECONDARY_MODEL: str = "gemini-3.1-flash-lite"
 PRO_FALLBACK_MODEL: str = "gemini-3.1-pro-preview"
+DEFAULT_QUOTA_HOURLY: int = 10
+DEFAULT_QUOTA_DAILY: int = 30
 
 
 def normalize_model_id(model_id: str) -> str:
@@ -25,6 +27,19 @@ def parse_bool(value: str | None) -> bool:
     if not value:
         return False
     return value.strip().lower() in ("true", "1", "yes", "on")
+
+
+def parse_positive_int(raw: str | None, default: int, name: str) -> int:
+    """Parse a positive integer configuration setting or return default if unset."""
+    if raw is None or not raw.strip():
+        return default
+    try:
+        parsed = int(raw.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a positive integer.") from exc
+    if parsed <= 0:
+        raise RuntimeError(f"{name} must be a positive integer greater than 0.")
+    return parsed
 
 
 def parse_fallback_models(
@@ -78,6 +93,8 @@ class Config:
     scoring_version: str = "1.0"
     fallback_models: tuple[str, ...] = (DEFAULT_PRIMARY_MODEL, DEFAULT_SECONDARY_MODEL)
     enable_pro_fallback: bool = False
+    analysis_quota_hourly: int = DEFAULT_QUOTA_HOURLY
+    analysis_quota_daily: int = DEFAULT_QUOTA_DAILY
 
 
 def load_config(env: Mapping[str, str] | None = None) -> Config:
@@ -137,6 +154,16 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     resumes_bucket_id = (
         source.get("APPWRITE_RESUMES_BUCKET_ID", "resumes").strip() or "resumes"
     )
+    analysis_quota_hourly = parse_positive_int(
+        source.get("ANALYSIS_QUOTA_HOURLY"),
+        DEFAULT_QUOTA_HOURLY,
+        "ANALYSIS_QUOTA_HOURLY",
+    )
+    analysis_quota_daily = parse_positive_int(
+        source.get("ANALYSIS_QUOTA_DAILY"),
+        DEFAULT_QUOTA_DAILY,
+        "ANALYSIS_QUOTA_DAILY",
+    )
 
     if missing:
         raise RuntimeError(
@@ -154,4 +181,6 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         scoring_version="1.0",
         fallback_models=fallback_models,
         enable_pro_fallback=enable_pro_fallback,
+        analysis_quota_hourly=analysis_quota_hourly,
+        analysis_quota_daily=analysis_quota_daily,
     )

@@ -1,5 +1,6 @@
-import { Functions, Query, TablesDB, type Models } from 'appwrite'
+import { Functions, Query, Storage, TablesDB, type Models } from 'appwrite'
 import { appwriteClient } from '../lib/appwrite'
+import { environment } from '../lib/env'
 import { DATA_LIST_LIMIT, RECOMMENDATION_PRIORITY_ORDER } from '../lib/data-constants'
 import {
   TABLE_IDS,
@@ -12,6 +13,7 @@ import {
   DataNotFoundError,
   DataValidationError,
   DatabaseTableNotFoundError,
+  isFileNotFoundError,
   isRowNotFoundError,
   isTableNotFoundError,
 } from '../lib/data-errors'
@@ -21,6 +23,7 @@ import {
   requirementMatchRowSchema,
   type AnalysisRowData,
   type RecommendationRowData,
+  type ReportRowData,
   type RequirementMatchRowData,
 } from '../lib/validation/data'
 import {
@@ -41,9 +44,11 @@ import type {
 type AnalysisRow = Models.Row & AnalysisRowData
 type RequirementMatchRow = Models.Row & RequirementMatchRowData
 type RecommendationRow = Models.Row & RecommendationRowData
+type ReportRow = Models.Row & ReportRowData
 
 const tablesDB = appwriteClient ? new TablesDB(appwriteClient) : null
 const functions = appwriteClient ? new Functions(appwriteClient) : null
+const storage = appwriteClient ? new Storage(appwriteClient) : null
 
 function requireTablesDB(): TablesDB {
   requireDatabaseId()
@@ -310,7 +315,37 @@ export {
 
 
 /**
- * Delete an analysis record and its child matches and recommendations atomically.
+ * Fetch report rows linked to an analysis gracefully so deletion still succeeds
+ * even if the optional Phase 7 `reports` table has not been provisioned yet.
+ */
+async function listReportRowsForAnalysis(
+  tables: TablesDB,
+  databaseId: string,
+  userId: string,
+  analysisId: string,
+): Promise<ReportRow[]> {
+  try {
+    const result = await tables.listRows<ReportRow>({
+      databaseId,
+      tableId: TABLE_IDS.reports,
+      queries: [
+        Query.equal('user_id', userId),
+        Query.equal('analysis_id', analysisId),
+        Query.limit(DATA_LIST_LIMIT),
+      ],
+    })
+    return result.rows
+  } catch (error) {
+    if (isTableNotFoundError(error)) {
+      return []
+    }
+    throw error
+  }
+}
+
+/**
+ * Delete an analysis record, any generated report files/rows, and its child matches
+ * and recommendations atomically.
  */
 export async function deleteAnalysis(userId: string, analysisId: string): Promise<void> {
   // Ownership verification
@@ -319,7 +354,7 @@ export async function deleteAnalysis(userId: string, analysisId: string): Promis
   const tables = requireTablesDB()
   const databaseId = requireDatabaseId()
 
-  const [matchesResult, recsResult] = await Promise.all([
+  const [matchesResult, recsResult, reportRows] = await Promise.all([
     tables.listRows<RequirementMatchRow>({
       databaseId,
       tableId: TABLE_IDS.requirementMatches,
@@ -330,10 +365,35 @@ export async function deleteAnalysis(userId: string, analysisId: string): Promis
       tableId: TABLE_IDS.recommendations,
       queries: [Query.equal('analysis_id', analysisId), Query.limit(DATA_LIST_LIMIT)],
     }),
+    listReportRowsForAnalysis(tables, databaseId, userId, analysisId),
   ])
+
+  if (reportRows.length > 0 && environment.reportsBucketId && storage) {
+    for (const reportRow of reportRows) {
+      assertRecordOwnership(reportRow.user_id, userId)
+      try {
+        await storage.deleteFile({
+          bucketId: environment.reportsBucketId,
+          fileId: reportRow.storage_file_id,
+        })
+      } catch (error) {
+        if (!isFileNotFoundError(error)) {
+          throw error
+        }
+      }
+    }
+  }
 
   const matchIds = matchesResult.rows.map((m) => m.$id)
   const recIds = recsResult.rows.map((r) => r.$id)
+  const reportIds = reportRows.map((r) => r.$id)
 
-  await executeTransactionalAnalysisDeletion(tables, databaseId, analysisId, matchIds, recIds)
+  await executeTransactionalAnalysisDeletion(
+    tables,
+    databaseId,
+    analysisId,
+    matchIds,
+    recIds,
+    reportIds,
+  )
 }

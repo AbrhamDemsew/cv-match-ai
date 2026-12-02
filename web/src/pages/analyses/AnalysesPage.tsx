@@ -4,6 +4,8 @@ import {
   BarChart3,
   Calendar,
   ChevronRight,
+  Download,
+  Loader2,
   Plus,
   Sparkles,
   Trash2,
@@ -11,6 +13,7 @@ import {
 import { useAnalyses, useDeleteAnalysis } from '../../hooks/use-analyses'
 import { useResumes } from '../../hooks/use-resumes'
 import { useJobs } from '../../hooks/use-jobs'
+import { useDownloadAnalysisReport, useReports } from '../../hooks/use-reports'
 import { ButtonLink } from '../../components/common/ButtonLink'
 import { Button } from '../../components/common/Button'
 import { EmptyState } from '../../components/common/EmptyState'
@@ -18,6 +21,7 @@ import { LoadingCards } from '../../components/common/LoadingCards'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge, type StatusTone } from '../../components/common/StatusBadge'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { FormAlert } from '../../components/forms/FormAlert'
 import { formatDateTime } from '../../utils/format'
 import type { Analysis } from '../../types/data'
 
@@ -25,10 +29,20 @@ export function AnalysesPage() {
   const { analyses, isLoading, isError, errorMessage, refetch } = useAnalyses()
   const { resumes } = useResumes()
   const { jobs } = useJobs()
+  const { reports } = useReports()
   const { deleteAnalysis, isDeleting } = useDeleteAnalysis()
+  const {
+    downloadAnalysisReport,
+    activeAnalysisId,
+    isPending: isReportPending,
+    isError: isReportError,
+    errorMessage: reportErrorMessage,
+    resetError: resetReportError,
+  } = useDownloadAnalysisReport()
 
   const [analysisToDelete, setAnalysisToDelete] = useState<Analysis | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [reportNotice, setReportNotice] = useState<string | null>(null)
 
   const handleDelete = async () => {
     if (!analysisToDelete) return
@@ -41,8 +55,24 @@ export function AnalysesPage() {
     }
   }
 
+  const handleQuickReportDownload = async (analysisId: string, jobTitle?: string) => {
+    setReportNotice(null)
+    resetReportError()
+    try {
+      const outcome = await downloadAnalysisReport({
+        analysisId,
+        jobTitle,
+        existingReport: reportByAnalysisId.get(analysisId) ?? null,
+      })
+      setReportNotice(`Downloaded ${outcome.filename}.`)
+    } catch {
+      // Displayed via FormAlert
+    }
+  }
+
   const resumeMap = new Map(resumes.map((r) => [r.id, r]))
   const jobMap = new Map(jobs.map((j) => [j.id, j]))
+  const reportByAnalysisId = new Map(reports.map((r) => [r.analysisId, r]))
 
   return (
     <div className="space-y-6">
@@ -50,12 +80,30 @@ export function AnalysesPage() {
         title="CV Analyses"
         description="Comprehensive compatibility evaluations, ATS readiness checks, and requirement gap analyses."
         actions={
-          <ButtonLink to="/analyses/new" className="gap-2">
-            <Plus className="size-4" />
-            New Analysis
-          </ButtonLink>
+          <div className="flex flex-wrap items-center gap-2">
+            <ButtonLink to="/reports" variant="secondary" className="gap-2">
+              <Download className="size-4" />
+              Saved Reports
+            </ButtonLink>
+            <ButtonLink to="/analyses/new" className="gap-2">
+              <Plus className="size-4" />
+              New Analysis
+            </ButtonLink>
+          </div>
         }
       />
+
+      {isReportError && reportErrorMessage ? (
+        <FormAlert tone="error" title="PDF report error">
+          {reportErrorMessage}
+        </FormAlert>
+      ) : null}
+
+      {reportNotice ? (
+        <FormAlert tone="success" title="PDF report ready">
+          {reportNotice}
+        </FormAlert>
+      ) : null}
 
       {isLoading ? (
         <LoadingCards count={3} />
@@ -144,6 +192,29 @@ export function AnalysesPage() {
                     ) : null}
 
                     <div className="flex items-center gap-2">
+                      {analysis.status === 'completed' ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickReportDownload(analysis.id, job?.title)}
+                          disabled={isReportPending}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                          title={
+                            reportByAnalysisId.has(analysis.id)
+                              ? 'Download PDF Report'
+                              : 'Generate & Download PDF Report'
+                          }
+                        >
+                          {isReportPending && activeAnalysisId === analysis.id ? (
+                            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Download className="size-3.5" aria-hidden="true" />
+                          )}
+                          <span>
+                            {reportByAnalysisId.has(analysis.id) ? 'Download PDF' : 'Generate PDF'}
+                          </span>
+                        </button>
+                      ) : null}
+
                       <button
                         type="button"
                         onClick={() => setAnalysisToDelete(analysis)}

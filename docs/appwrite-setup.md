@@ -391,3 +391,62 @@ CVMatch AI employs a defense-in-depth model combining gateway-level authorizatio
 ### 11.4 Deploy and Configure analyze-cv Function
 
 Follow the complete step-by-step instructions in [function-deployment.md](function-deployment.md) to package, deploy, and verify the `analyze-cv` function.
+
+---
+
+## 12. Phase 7 Tables, Private Report Bucket, and Report Function Setup
+
+Phase 7 adds ReportLab PDF generation (`generate-report`), per-user analysis quota enforcement (`ANALYSIS_QUOTA_HOURLY` / `ANALYSIS_QUOTA_DAILY`), and saved PDF report management (`/reports`).
+
+### 12.1 Phase 7 Table Schema (`reports`)
+
+Create or verify the `reports` table in database `cvmatch`:
+
+- **Table ID:** `reports`
+- **Row Security:** Enabled
+- **Table Permissions:** No broad `Users` read/update/delete grants (`generate-report` creates rows using its server key with owner-only `$permissions`: `read("user:<OWNER_ID>")`, `delete("user:<OWNER_ID>")`).
+- **Columns:**
+  - `user_id` (String, size `36`, required)
+  - `analysis_id` (String, size `36`, required)
+  - `storage_file_id` (String, size `36`, required)
+- **Timestamps:** Uses Appwrite system `$createdAt` / `$updatedAt` (no custom `created_at` column needed).
+- **Indexes:**
+  - `idx_reports_user`: `user_id` (`ASC`)
+  - `idx_reports_analysis`: `analysis_id` (`ASC`)
+
+### 12.2 Private Report Storage Bucket (`reports`)
+
+Create or verify the private PDF reports bucket and copy its Bucket ID into both `VITE_APPWRITE_REPORTS_BUCKET_ID` (for `web/.env` & Appwrite Sites) and `APPWRITE_REPORTS_BUCKET_ID` (for `generate-report`):
+
+- **File Security:** Enabled
+- **Bucket Permissions:** Leave bucket-level user read/write/update/delete unchecked (`generate-report` creates report files server-side with per-file owner `read`/`delete` permissions).
+- **Allowed File Extensions:** `pdf` only
+- **Maximum File Size:** `10 MB` (10485760 bytes)
+
+### 12.3 Scoped Server API Key for `generate-report`
+
+In **Project Settings → API Keys**, create `generate-report-function-key`:
+
+- **Granted Scopes:** `databases.read`, `databases.write`, `files.read`, `files.write`
+- **Scopes NOT to Grant:** `users.read`, `users.write`, `functions.write`, or project administration scopes.
+
+### 12.4 Quota Hardening & Frontend Variables
+
+1. On `analyze-cv`, set optional quota variables (defaults shown):
+   - `ANALYSIS_QUOTA_HOURLY=10`
+   - `ANALYSIS_QUOTA_DAILY=30`
+2. After creating `generate-report` in Appwrite Console (with Execute Permissions = `Users`), copy its Function ID into `web/.env` and Appwrite Sites:
+   - `VITE_APPWRITE_REPORT_FUNCTION_ID=<REPORT_FUNCTION_ID>`
+
+### 12.5 Manual Two-User Phase 7 Security Acceptance Tests
+
+Before release, run these checks manually with two dedicated test accounts (`User A` and `User B`):
+
+1. **Same-owner report generation & download (`User A`):** Open a completed analysis in `/analyses/:id`, click **Download PDF Report**, confirm the PDF opens locally with all 10 sections and scores matching stored DB values, and confirm the report appears on `/reports`.
+2. **Idempotent reuse & regeneration:** Click **Download PDF Report** again and confirm no duplicate `reports` row is created; click **Regenerate PDF** and verify a new file ID replaces the old report cleanly without orphan files in the bucket.
+3. **No public URL exposure:** Inspect browser network traffic during download and confirm requests use authenticated JWT headers (`X-Appwrite-JWT`) and never embed unauthenticated download URLs.
+4. **Cross-user denial (`User B`):** Sign in as `User B` and verify:
+   - Invoking `generate-report` against `User A`'s `analysisId` returns HTTP `404` / `403` and creates no file or row.
+   - Querying `reports` rows or `storage.getFileDownload` for `User A`'s `storage_file_id` is denied with `401`/`403`/`404`.
+5. **Cascade deletion cleanup:** Delete an analysis via the UI and confirm its linked `reports` row and Storage PDF file are both removed.
+6. **Quota enforcement:** Trigger `analyze-cv` past `ANALYSIS_QUOTA_HOURLY` (e.g., temporarily set `1` in test) and confirm HTTP `429` with safe code `QUOTA_EXCEEDED` before any Gemini call runs.

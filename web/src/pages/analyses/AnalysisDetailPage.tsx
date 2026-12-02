@@ -5,10 +5,16 @@ import {
   ArrowLeft,
   BriefcaseBusiness,
   Calendar,
+  Download,
   FileText,
+  RefreshCw,
   Trash2,
 } from 'lucide-react'
 import { useAnalysisDetails, useDeleteAnalysis } from '../../hooks/use-analyses'
+import {
+  useAnalysisReport,
+  useDownloadAnalysisReport,
+} from '../../hooks/use-reports'
 import { reconstructCategoryScores } from '../../lib/scoring-client'
 import { formatDateTime } from '../../utils/format'
 import {
@@ -24,6 +30,7 @@ import { AnalysisStatusPoller } from '../../components/analyses/AnalysisStatusPo
 import { StatusBadge } from '../../components/common/StatusBadge'
 import { Button } from '../../components/common/Button'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { FormAlert } from '../../components/forms/FormAlert'
 
 type TabType = 'overview' | 'requirements' | 'recommendations'
 
@@ -36,9 +43,19 @@ export function AnalysisDetailPage() {
   const [recPriorityFilter, setRecPriorityFilter] = useState<string>('all')
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [reportNotice, setReportNotice] = useState<string | null>(null)
 
   const { details, isLoading, isError, errorMessage, error, refetch } = useAnalysisDetails(analysisId)
   const { deleteAnalysis, isDeleting } = useDeleteAnalysis()
+  const { report } = useAnalysisReport(analysisId, details?.analysis.status === 'completed')
+  const {
+    downloadAnalysisReport,
+    activeAction: reportAction,
+    isPending: isReportPending,
+    isError: isReportError,
+    errorMessage: reportErrorMessage,
+    resetError: resetReportError,
+  } = useDownloadAnalysisReport()
 
   // Deterministically reconstruct category breakdowns from job requirements and matches
   const breakdown = useMemo(() => {
@@ -150,6 +167,26 @@ export function AnalysisDetailPage() {
     }
   }
 
+  const handleReportDownload = async (regenerate = false) => {
+    setReportNotice(null)
+    resetReportError()
+    try {
+      const outcome = await downloadAnalysisReport({
+        analysisId: analysis.id,
+        jobTitle: job.title,
+        existingReport: report,
+        regenerate,
+      })
+      setReportNotice(
+        regenerate
+          ? `Regenerated and downloaded ${outcome.filename}.`
+          : `Downloaded ${outcome.filename}.`,
+      )
+    } catch {
+      // Error surfaced cleanly via FormAlert below using reportErrorMessage
+    }
+  }
+
   // Requirement matches filtering
   const filteredMatches = matches.filter((m) => {
     if (matchStatusFilter === 'all') return true
@@ -201,7 +238,29 @@ export function AnalysisDetailPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="primary"
+            onClick={() => void handleReportDownload(false)}
+            isLoading={isReportPending && reportAction === 'download'}
+            disabled={isReportPending}
+            className="gap-1.5 text-xs py-2 px-3"
+          >
+            <Download className="size-3.5" />
+            Download PDF Report
+          </Button>
+          {report ? (
+            <Button
+              variant="secondary"
+              onClick={() => void handleReportDownload(true)}
+              isLoading={isReportPending && reportAction === 'regenerate'}
+              disabled={isReportPending}
+              className="gap-1.5 text-xs py-2 px-3"
+            >
+              <RefreshCw className="size-3.5" />
+              Regenerate PDF
+            </Button>
+          ) : null}
           <Button
             variant="danger"
             onClick={() => setIsDeleteDialogOpen(true)}
@@ -212,6 +271,21 @@ export function AnalysisDetailPage() {
           </Button>
         </div>
       </div>
+
+      {isReportError && reportErrorMessage ? (
+        <FormAlert tone="error" title="PDF report error">
+          {reportErrorMessage}
+        </FormAlert>
+      ) : null}
+
+      {reportNotice ? (
+        <FormAlert tone="success" title="PDF report ready">
+          {reportNotice}{' '}
+          <Link to="/reports" className="font-semibold underline hover:no-underline">
+            View saved reports
+          </Link>
+        </FormAlert>
+      ) : null}
 
       {/* Top Level Score Metric Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

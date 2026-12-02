@@ -60,14 +60,21 @@ export function PublicConfigCard() {
       variable: ENV_KEYS.reportsBucketId,
       value: environment.reportsBucketId,
       requiredNow: false,
-      note: 'Used in the report phase.',
+      note: 'Private bucket storing generated PDF reports.',
     },
     {
       label: 'Analyze function ID',
       variable: ENV_KEYS.analyzeFunctionId,
       value: environment.analyzeFunctionId,
       requiredNow: false,
-      note: 'Used in the analysis phase.',
+      note: 'Asynchronous CV analysis Appwrite Function.',
+    },
+    {
+      label: 'Report function ID',
+      variable: ENV_KEYS.reportFunctionId,
+      value: environment.reportFunctionId,
+      requiredNow: false,
+      note: 'On-demand PDF report generator Appwrite Function.',
     },
   ]
 

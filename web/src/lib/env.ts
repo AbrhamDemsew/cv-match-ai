@@ -13,6 +13,7 @@ export const ENV_KEYS = {
   resumesBucketId: 'VITE_APPWRITE_RESUMES_BUCKET_ID',
   reportsBucketId: 'VITE_APPWRITE_REPORTS_BUCKET_ID',
   analyzeFunctionId: 'VITE_APPWRITE_ANALYZE_FUNCTION_ID',
+  reportFunctionId: 'VITE_APPWRITE_REPORT_FUNCTION_ID',
 } as const
 
 export type PublicEnvKey = (typeof ENV_KEYS)[keyof typeof ENV_KEYS]
@@ -30,10 +31,13 @@ export interface AppwriteEnvironment {
   resumesBucketId: string | null
   reportsBucketId: string | null
   analyzeFunctionId: string | null
+  reportFunctionId: string | null
   /** True when the endpoint and project ID needed by authentication are valid. */
   isConfigured: boolean
   /** True when the database and private resumes bucket needed by Phase 3 are valid. */
   isDataConfigured: boolean
+  /** True when private reports bucket and report generation Function ID are configured. */
+  isReportsConfigured: boolean
   issues: EnvironmentIssue[]
 }
 
@@ -94,6 +98,7 @@ const rawEnvironment: Record<PublicEnvKey, string | undefined> = {
   VITE_APPWRITE_RESUMES_BUCKET_ID: import.meta.env.VITE_APPWRITE_RESUMES_BUCKET_ID,
   VITE_APPWRITE_REPORTS_BUCKET_ID: import.meta.env.VITE_APPWRITE_REPORTS_BUCKET_ID,
   VITE_APPWRITE_ANALYZE_FUNCTION_ID: import.meta.env.VITE_APPWRITE_ANALYZE_FUNCTION_ID,
+  VITE_APPWRITE_REPORT_FUNCTION_ID: import.meta.env.VITE_APPWRITE_REPORT_FUNCTION_ID,
 }
 
 function firstIssueMessage(error: z.ZodError): string {
@@ -191,26 +196,40 @@ function buildEnvironment(): AppwriteEnvironment {
     true,
   )
 
+  const reportsBucketId = readResource(
+    ENV_KEYS.reportsBucketId,
+    readRaw(ENV_KEYS.reportsBucketId),
+    issues,
+    false,
+  )
+  const analyzeFunctionId = readResource(
+    ENV_KEYS.analyzeFunctionId,
+    readRaw(ENV_KEYS.analyzeFunctionId),
+    issues,
+    false,
+  )
+  const reportFunctionId = readResource(
+    ENV_KEYS.reportFunctionId,
+    readRaw(ENV_KEYS.reportFunctionId),
+    issues,
+    false,
+  )
+  const isConfigured = endpoint !== null && projectId !== null
+  const isDataConfigured =
+    isConfigured && databaseId !== null && resumesBucketId !== null
+
   return {
     endpoint,
     projectId,
     databaseId,
     resumesBucketId,
-    reportsBucketId: readResource(
-      ENV_KEYS.reportsBucketId,
-      readRaw(ENV_KEYS.reportsBucketId),
-      issues,
-      false,
-    ),
-    analyzeFunctionId: readResource(
-      ENV_KEYS.analyzeFunctionId,
-      readRaw(ENV_KEYS.analyzeFunctionId),
-      issues,
-      false,
-    ),
-    isConfigured: endpoint !== null && projectId !== null,
-    isDataConfigured:
-      endpoint !== null && projectId !== null && databaseId !== null && resumesBucketId !== null,
+    reportsBucketId,
+    analyzeFunctionId,
+    reportFunctionId,
+    isConfigured,
+    isDataConfigured,
+    isReportsConfigured:
+      isDataConfigured && reportsBucketId !== null && reportFunctionId !== null,
     issues,
   }
 }

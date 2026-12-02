@@ -4,7 +4,7 @@ CVMatch AI helps a person understand how closely their CV matches a specific job
 
 **Product truth:** a compatibility score is a weighted measure of evidence in a CV. It is **not** the probability of getting hired, and it must never be presented as one.
 
-**Current status:** Phase 5 is implemented: Gemini API integration and the server-side Appwrite Function (`analyze-cv`) under `appwrite/functions/analyze-cv/`, structured AI output validation with Pydantic v2, deterministic compatibility scoring, objective ATS readiness checks, TableDB persistence for `analyses`, `requirement_matches`, and `recommendations` with strict row-level security, and vendoring workflow for `cvmatch_core`. PDF reports (Phase 7) and the desktop client (Phase 9) remain intentionally unimplemented for future phases.
+**Current status:** Phases 1 through 7 are implemented in the repository: Vite React + TypeScript web application (`web/`), reusable PDF extraction and ReportLab PDF generation core (`packages/python_core/`), `analyze-cv` Appwrite Function (`appwrite/functions/analyze-cv/`) with Gemini fallback resilience, deterministic scoring, ATS readiness checks, and per-user hourly/daily quota hardening, plus `generate-report` Appwrite Function (`appwrite/functions/generate-report/`) and frontend `/analyses`, `/analyses/:analysisId`, and `/reports` workflows. The desktop client (Phase 9) remains deferred.
 
 > **Backend verification status:** this repository contains no Appwrite provisioning script, server credentials, or live test results. The required database, tables, indexes, permissions, and private bucket must be created manually in Appwrite Console by following [docs/appwrite-setup.md](docs/appwrite-setup.md). No live Appwrite schema or cross-user access test has been verified from this workspace.
 
@@ -74,12 +74,18 @@ Phase 5 Gemini integration and Appwrite Function:
 - Reproducible vendoring workflow (`scripts/package-function.sh`) for packaging `cvmatch_core`.
 - 59 automated tests covering configuration, authentication, schemas, scoring, ATS, Gemini client, Appwrite data access, persistence, and main pipeline (115 tests total across the repo).
 
-Not implemented in Phase 5:
+Not yet implemented:
 
-- Frontend analysis results screens and progress indicators (Phase 6).
-- PDF report generation with ReportLab and report downloads (Phase 7).
 - Desktop client (Phase 9).
 - OCR for image-only PDFs (scanned PDFs return safe `PDF_TEXT_NOT_FOUND` error; OCR is deferred).
+
+Phase 6 & Phase 7 analysis and PDF reporting:
+
+- Frontend async analysis workflow (`/analyses`, `/analyses/new`, `/analyses/:analysisId`) with processing-state polling, compatibility & category breakdown charts, ATS readiness indicators, evidence cards, and prioritized recommendations.
+- In-memory ReportLab PDF report engine in `cvmatch_core.reports` rendering 10 structured report sections from persisted scores without invoking Gemini or redistributing missing category weights.
+- Dedicated `generate-report` Appwrite Python Function (`appwrite/functions/generate-report/`) with JWT identity verification, ownership checks on `analyses` and existing `reports`, private PDF Storage uploads, and `reports` TablesDB persistence.
+- Authenticated frontend report generation, regeneration, JWT-backed private Blob download (`Download PDF Report`), transactional report cleanup when deleting analyses, and dedicated `/reports` management view.
+- Per-user quota enforcement in `analyze-cv` (`ANALYSIS_QUOTA_HOURLY=10`, `ANALYSIS_QUOTA_DAILY=30`) failing closed before PDF downloads or Gemini calls.
 
 ## Security and authorization
 
@@ -275,17 +281,19 @@ These are manual procedures. They have not been executed against a live Appwrite
 | `npm run dev` | Start the Vite development server. |
 | `npm run typecheck` | Run TypeScript project checks. |
 | `npm run lint` | Run Oxlint. |
-| `npm test` | Run focused auth and Phase 3 utility/schema tests with Node's built-in test runner. |
+| `npm test` | Run auth, Phase 3, Phase 6, Phase 7, and theme unit tests with Node's test runner. |
 | `npm run build` | Type-check and create the production build in `web/dist`. |
 | `npm run preview` | Serve the production build locally. |
 
-### Python core (`packages/python_core/`)
+### Python core & Appwrite Functions
 
 | Command | Description |
 | --- | --- |
-| `pytest packages/python_core/tests -v` | Run the complete automated test suite (56 tests). |
-| `ruff check packages/python_core` | Run Ruff linter. |
-| `ruff format --check packages/python_core` | Check Ruff code formatting. |
+| `./scripts/package-function.sh` | Vendor `cvmatch_core` into `analyze-cv/vendor` and `generate-report/vendor`. |
+| `./.venv/bin/pytest packages/python_core/tests -v` | Run `python_core` PDF extraction and ReportLab unit tests. |
+| `PYTHONPATH=appwrite/functions/analyze-cv ./.venv/bin/pytest appwrite/functions/analyze-cv/tests -v` | Run `analyze-cv` unit tests (isolated process). |
+| `./.venv/bin/pytest appwrite/functions/generate-report/tests -v` | Run `generate-report` unit tests (isolated process). |
+| `./.venv/bin/ruff check packages/python_core appwrite/functions/analyze-cv/src appwrite/functions/analyze-cv/tests appwrite/functions/generate-report/src appwrite/functions/generate-report/tests` | Run Ruff linter across Python packages and Functions. |
 
 ## Production build and Appwrite Sites
 
@@ -310,22 +318,21 @@ If direct navigation to a client-side route such as `/dashboard` returns a 404 o
 
 - **Live Appwrite resources are unverified.** The repository does not provision tables, indexes, permissions, or buckets, and no configured project was available for end-to-end verification. Follow the setup guide and manual tests before relying on the data layer.
 - **No browser or integration test suite.** Automated tests cover pure logic only: permissions, ownership, validation, schemas, mappings, formatting, and error sanitization.
-- **PDF page limits and extraction are deferred.** Phase 3 checks extension, MIME type, size, and a PDF signature. It does not detect encrypted/malformed/image-only PDFs or enforce the 20-page limit.
-- **No analysis or reports.** No Gemini call, scoring, matching, recommendation, analysis row, report file, or Appwrite Function exists yet.
-- **No resume download or preview.** CVs are private metadata records; public or signed file URLs are not exposed in the UI.
+- **PDF page limits enforced in backend:** Frontend checks extension, MIME type, size (10 MB), and PDF signature; `analyze-cv` (`cvmatch_core`) rejects encrypted/corrupt PDFs, scanned/image-only PDFs (`PDF_TEXT_NOT_FOUND`), and documents exceeding 20 pages.
+- **No resume preview in UI:** CVs stay in the private `resumes` bucket without public URLs; generated PDF reports are downloaded exclusively via authenticated short-lived JWT requests (`reports` bucket).
 - **List caps.** Lists show at most the newest 100 records, and a job supports at most 45 requirements so a full replacement remains below Appwrite Free's 100-operation transaction limit. Pagination is not implemented.
 - **No realtime updates.** Changes made in another tab appear after refetch or navigation.
 - **Upload cleanup is best-effort.** If metadata creation fails, the app attempts to delete the generated metadata row and the uploaded private file. If cleanup also fails, an unreferenced file or metadata row may remain until an administrator removes it.
-- **Client-created rows cannot be fully hardened without a trusted backend.** A malicious authenticated client can bypass UI validation and may create rows with misleading metadata or permissions for its own account. Appwrite row/file permissions prevent access to other users' existing records. Phase 4 must validate all untrusted data in an Appwrite Function. See the residual-risk notes in [docs/data-model.md](docs/data-model.md).
+- **Client-created rows cannot be fully hardened without a trusted backend.** A malicious authenticated client can bypass UI validation and may create rows with misleading metadata or permissions for its own account. Appwrite row/file permissions prevent access to other users' existing records. Backend Functions (`analyze-cv`, `generate-report`) verify JWT identity and resource ownership server-side.
 - **Profile name is app-only.** Editing `display_name` does not change the Appwrite Auth account name.
 - Password recovery depends on Appwrite project email delivery and registered redirect hosts.
 - Session expiry is detected on refresh/window focus and through explicit auth calls. Resource errors show safe messages but do not automatically redirect on a `401`.
-- The reports bucket and analysis Function ID are reserved for later phases and are not required now.
+- Optional Phase 7 setup required in Console: deploy `generate-report`, configure `VITE_APPWRITE_REPORT_FUNCTION_ID`, and verify the `reports` table/bucket per [docs/appwrite-setup.md](docs/appwrite-setup.md).
 
 ## Documentation
 
-- [Phase 5 building manual](docs/phase5.md)
 - [Function deployment guide](docs/function-deployment.md)
+- [Phase 5 building manual](docs/phase5.md)
 - [Phase 4 building manual](docs/phase4.md)
 - [Phase 4 implementation notes](docs/phase4-implementation-notes.md)
 - [Architecture and phase decisions](docs/architecture.md)
@@ -335,4 +342,4 @@ If direct navigation to a client-side route such as `/dashboard` returns a 404 o
 
 ## Next phase
 
-Phase 6 implements the frontend Analysis screens in the React web application (`/analyses/new` and `/analyses/:analysisId`), connecting the client directly to the `analyze-cv` function and presenting compatibility scores, requirement coverage, ATS readiness signals, evidence snippets, strengths, gaps, and prioritized recommendations.
+Phase 9 builds the desktop client sharing the core logic and backend architecture once Appwrite Cloud verification for Phases 5–7 is complete.

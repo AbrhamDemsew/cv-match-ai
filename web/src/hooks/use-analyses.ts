@@ -155,6 +155,8 @@ export function useDeleteAnalysis() {
     onSuccess: (_, analysisId) => {
       queryClient.removeQueries({ queryKey: dataQueryKeys.analysis(userId, analysisId) })
       queryClient.removeQueries({ queryKey: dataQueryKeys.analysisDetails(userId, analysisId) })
+      queryClient.removeQueries({ queryKey: dataQueryKeys.analysisReport(userId, analysisId) })
+      void queryClient.invalidateQueries({ queryKey: dataQueryKeys.reports(userId) })
       return queryClient.invalidateQueries({ queryKey: dataQueryKeys.analyses(userId) })
     },
   })

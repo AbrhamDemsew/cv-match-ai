@@ -1,5 +1,6 @@
 """Unit tests for data module (mocked Appwrite SDK)."""
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -7,6 +8,7 @@ from appwrite.exception import AppwriteException
 from appwrite.models.document import Document
 from appwrite.models.document_list import DocumentList
 from src.data import (
+    check_user_analysis_quota,
     download_resume_pdf,
     get_analysis,
     get_job,
@@ -22,6 +24,7 @@ from src.exceptions import (
     AccessDeniedError,
     AnalysisNotFoundError,
     JobNotFoundError,
+    QuotaExceededError,
     ResumeNotFoundError,
 )
 
@@ -424,3 +427,110 @@ def test_get_analysis_ownership_mismatch(mock_db_cls: MagicMock) -> None:
     mock_client = MagicMock()
     with pytest.raises(AccessDeniedError):
         get_analysis(mock_client, "cvmatch", "analysis_1", "user_123")
+
+
+def test_normalize_document_preserves_timestamps() -> None:
+    raw = {
+        "$id": "doc_ts",
+        "$createdAt": "2026-12-02T09:00:00.000Z",
+        "$updatedAt": "2026-12-02T09:05:00.000Z",
+        "user_id": "usr_1",
+    }
+    sdk_doc = Document.with_data(raw)
+    normalized = normalize_document(sdk_doc)
+    assert normalized["$createdAt"] == "2026-12-02T09:00:00.000Z"
+    assert normalized["$updatedAt"] == "2026-12-02T09:05:00.000Z"
+
+
+@patch("src.data.Databases")
+def test_check_user_analysis_quota_allows_below_limits_and_excludes_current_and_quota_failures(
+    mock_db_cls: MagicMock,
+) -> None:
+    now = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
+    recent_ts = (now - timedelta(minutes=10)).isoformat().replace("+00:00", "Z")
+    earlier_today_ts = (now - timedelta(hours=3)).isoformat().replace("+00:00", "Z")
+
+    docs = [
+        {"$id": "a_current", "status": "processing", "$createdAt": recent_ts},
+        {
+            "$id": "a_quota_err",
+            "status": "failed",
+            "error_code": "QUOTA_EXCEEDED",
+            "$createdAt": recent_ts,
+        },
+    ]
+    # Add 9 recent runs (below hourly limit of 10 once exclusions apply) + 10 earlier today (19 daily < 30)
+    for i in range(9):
+        docs.append(
+            {"$id": f"a_recent_{i}", "status": "completed", "$createdAt": recent_ts}
+        )
+    for i in range(10):
+        docs.append(
+            {"$id": f"a_day_{i}", "status": "completed", "$createdAt": earlier_today_ts}
+        )
+
+    mock_db = MagicMock()
+    mock_db.list_documents.return_value = {"documents": docs}
+    mock_db_cls.return_value = mock_db
+
+    check_user_analysis_quota(
+        MagicMock(),
+        "cvmatch",
+        "user_123",
+        hourly_limit=10,
+        daily_limit=30,
+        exclude_analysis_id="a_current",
+        now=now,
+    )
+
+
+@patch("src.data.Databases")
+def test_check_user_analysis_quota_blocks_hourly_and_daily_limits(
+    mock_db_cls: MagicMock,
+) -> None:
+    now = datetime(2026, 12, 2, 12, 0, 0, tzinfo=UTC)
+    recent_ts = (now - timedelta(minutes=15)).isoformat().replace("+00:00", "Z")
+    older_ts = (now - timedelta(hours=5)).isoformat().replace("+00:00", "Z")
+
+    mock_db = MagicMock()
+    mock_db_cls.return_value = mock_db
+
+    # 10 within last hour -> triggers hourly QuotaExceededError
+    mock_db.list_documents.return_value = {
+        "documents": [
+            {"$id": f"h_{i}", "status": "completed", "$createdAt": recent_ts}
+            for i in range(10)
+        ]
+    }
+    with pytest.raises(QuotaExceededError) as hourly_exc:
+        check_user_analysis_quota(
+            MagicMock(),
+            "cvmatch",
+            "user_123",
+            hourly_limit=10,
+            daily_limit=30,
+            now=now,
+        )
+    assert "Hourly" in hourly_exc.value.message
+
+    # 2 recent + 28 earlier today = 30 -> triggers daily QuotaExceededError
+    mock_db.list_documents.return_value = {
+        "documents": [
+            {"$id": f"r_{i}", "status": "completed", "$createdAt": recent_ts}
+            for i in range(2)
+        ]
+        + [
+            {"$id": f"d_{i}", "status": "completed", "$createdAt": older_ts}
+            for i in range(28)
+        ]
+    }
+    with pytest.raises(QuotaExceededError) as daily_exc:
+        check_user_analysis_quota(
+            MagicMock(),
+            "cvmatch",
+            "user_123",
+            hourly_limit=10,
+            daily_limit=30,
+            now=now,
+        )
+    assert "Daily" in daily_exc.value.message

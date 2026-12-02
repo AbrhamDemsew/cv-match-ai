@@ -40,6 +40,8 @@ def test_load_config_defaults() -> None:
     assert cfg.scoring_version == "1.0"
     assert cfg.fallback_models == ("gemini-3.8-flash", "gemini-3.1-flash-lite")
     assert cfg.enable_pro_fallback is False
+    assert cfg.analysis_quota_hourly == 10
+    assert cfg.analysis_quota_daily == 30
 
 
 def test_load_config_fallback_models_custom() -> None:
@@ -60,6 +62,8 @@ def test_load_config_fallback_models_custom() -> None:
         "extra-model",
     )
     assert cfg.enable_pro_fallback is False
+    assert cfg.analysis_quota_hourly == 10
+    assert cfg.analysis_quota_daily == 30
 
 
 def test_load_config_pro_fallback_disabled_by_default() -> None:
@@ -74,6 +78,8 @@ def test_load_config_pro_fallback_disabled_by_default() -> None:
     }
     cfg = load_config(env)
     assert cfg.enable_pro_fallback is False
+    assert cfg.analysis_quota_hourly == 10
+    assert cfg.analysis_quota_daily == 30
     assert "gemini-3.1-pro-preview" not in cfg.fallback_models
     assert cfg.fallback_models == ("gemini-3.8-flash", "gemini-3.1-flash-lite")
 
@@ -130,3 +136,22 @@ def test_load_config_endpoint_and_project_fallbacks() -> None:
     cfg = load_config(env)
     assert cfg.appwrite_endpoint == "https://fallback.cloud.appwrite.io/v1"
     assert cfg.appwrite_project_id == "fallback-project"
+
+
+def test_load_config_quota_overrides_and_validation() -> None:
+    env = {
+        "GEMINI_API_KEY": "key",
+        "APPWRITE_API_KEY": "appwrite-key",
+        "APPWRITE_FUNCTION_API_ENDPOINT": "https://endpoint/v1",
+        "APPWRITE_FUNCTION_PROJECT_ID": "proj_1",
+        "ANALYSIS_QUOTA_HOURLY": "5",
+        "ANALYSIS_QUOTA_DAILY": "20",
+    }
+    cfg = load_config(env)
+    assert cfg.analysis_quota_hourly == 5
+    assert cfg.analysis_quota_daily == 20
+
+    with pytest.raises(RuntimeError):
+        load_config({**env, "ANALYSIS_QUOTA_HOURLY": "0"})
+    with pytest.raises(RuntimeError):
+        load_config({**env, "ANALYSIS_QUOTA_DAILY": "abc"})

@@ -11,7 +11,7 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "oxlint",
-    "test": "node --test src/lib/auth.test.ts src/lib/phase3.test.ts src/lib/phase6.test.ts src/lib/theme.test.ts",
+    "test": "node --test src/lib/auth.test.ts src/lib/phase3.test.ts src/lib/phase6.test.ts src/lib/phase7.test.ts src/lib/theme.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

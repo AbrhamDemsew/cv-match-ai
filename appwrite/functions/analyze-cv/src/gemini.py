@@ -51,7 +51,6 @@ def _compute_backoff_delay(
     return min(jittered, max_delay)
 
 
-
 def _compute_backoff_delay(
     base_delay: float,
     retry_index: int,
@@ -67,6 +66,7 @@ def _compute_backoff_delay(
     exp_delay = min(base_delay * (2 ** max(0, retry_index)), max_delay)
     jittered = exp_delay * random.uniform(0.85, 1.15)
     return min(jittered, max_delay)
+
 
 PROJECT_QUOTA_INDICATORS: tuple[str, ...] = (
     "QUOTA EXCEEDED FOR PROJECT",

@@ -16,8 +16,9 @@ export interface TransactionalTablesClient {
 }
 
 /**
- * Execute atomic deletion of an analysis and all child matches and recommendations
- * using an Appwrite TablesDB transaction. If any operation fails, the transaction is rolled back.
+ * Execute atomic deletion of an analysis and all child matches, recommendations,
+ * and report rows using an Appwrite TablesDB transaction. If any operation fails,
+ * the transaction is rolled back.
  */
 export async function executeTransactionalAnalysisDeletion(
   tables: TransactionalTablesClient,
@@ -25,6 +26,7 @@ export async function executeTransactionalAnalysisDeletion(
   analysisId: string,
   matchIds: string[],
   recommendationIds: string[],
+  reportIds: string[] = [],
 ): Promise<void> {
   const transaction = await tables.createTransaction()
 
@@ -43,6 +45,15 @@ export async function executeTransactionalAnalysisDeletion(
         databaseId,
         tableId: TABLE_IDS.recommendations,
         rowId: recId,
+        transactionId: transaction.$id,
+      })
+    }
+
+    for (const reportId of reportIds) {
+      await tables.deleteRow({
+        databaseId,
+        tableId: TABLE_IDS.reports,
+        rowId: reportId,
         transactionId: transaction.$id,
       })
     }

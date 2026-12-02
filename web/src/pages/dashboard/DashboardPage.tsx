@@ -27,15 +27,6 @@ import { DATA_LIST_LIMIT } from '../../lib/data-constants'
 import { environment } from '../../lib/env'
 import { getInitials } from '../../utils/user'
 
-const upcomingPhases = [
-  {
-    title: 'Downloadable PDF reports',
-    description:
-      'Export explainable analysis summaries, requirement breakdowns, and recommendations as PDF documents.',
-    badge: 'Phase 7',
-  },
-] as const
-
 export function DashboardPage() {
   usePageTitle('Dashboard')
 
@@ -248,35 +239,33 @@ export function DashboardPage() {
             </section>
 
             <section
-              aria-labelledby="upcoming-heading"
+              aria-labelledby="reports-heading"
               className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
             >
-              <h2
-                id="upcoming-heading"
-                className="text-lg font-semibold tracking-tight text-slate-950"
-              >
-                What comes next
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                Phase 3 stores data only. These capabilities are not presented as available.
-              </p>
-
-              <ul className="mt-5 grid gap-4 md:grid-cols-2">
-                {upcomingPhases.map((phase) => (
-                  <li key={phase.title} className="rounded-xl border border-slate-200 p-4">
-                    <StatusBadge tone="neutral">{phase.badge}</StatusBadge>
-                    <h3 className="mt-3 text-sm font-semibold text-slate-900">{phase.title}</h3>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">{phase.description}</p>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2
+                    id="reports-heading"
+                    className="text-lg font-semibold tracking-tight text-slate-950"
+                  >
+                    Downloadable PDF reports
+                  </h2>
+                  <p className="mt-1 text-sm leading-6 text-slate-600">
+                    Export explainable compatibility scores, category breakdowns, requirement
+                    evidence, and prioritized recommendations directly from completed analyses.
+                  </p>
+                </div>
+                <ButtonLink to="/reports" variant="secondary" className="text-xs">
+                  Open PDF Reports
+                </ButtonLink>
+              </div>
 
               <div className="mt-5 flex flex-wrap items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <ShieldCheck className="mt-0.5 size-4.5 shrink-0 text-emerald-600" aria-hidden="true" />
                 <p className="max-w-3xl text-xs leading-5 text-slate-600">
-                  Route guards are not the security boundary. CVs, jobs, and requirements are
-                  protected by Appwrite table and file permissions, with owner metadata checked in
-                  the browser layer as defense in depth.
+                  Route guards are not the security boundary. CVs, jobs, analyses, and generated PDF
+                  reports are protected by Appwrite table and storage permissions, with owner
+                  metadata verified in both backend Functions and the browser layer.
                 </p>
               </div>
             </section>
@@ -340,10 +329,10 @@ export function DashboardPage() {
                 Privacy by default
               </h2>
               <ul className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
-                <li>CV files are stored in a private bucket.</li>
+                <li>CV files and generated reports live in private buckets.</li>
                 <li>Rows grant access only to the authenticated owner.</li>
                 <li>No public file URL is created or displayed.</li>
-                <li>No Gemini or AI processing happens in this phase.</li>
+                <li>Report downloads use short-lived authenticated JWT requests.</li>
               </ul>
             </section>
 

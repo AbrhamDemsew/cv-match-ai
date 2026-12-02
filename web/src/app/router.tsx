@@ -85,6 +85,11 @@ const AnalysisDetailPage = lazy(() =>
     default: module.AnalysisDetailPage,
   })),
 )
+const ReportsPage = lazy(() =>
+  import('../pages/reports/ReportsPage').then((module) => ({
+    default: module.ReportsPage,
+  })),
+)
 
 export function AppRouter() {
   return (
@@ -118,6 +123,7 @@ export function AppRouter() {
             <Route path="analyses" element={<AnalysesPage />} />
             <Route path="analyses/new" element={<NewAnalysisPage />} />
             <Route path="analyses/:analysisId" element={<AnalysisDetailPage />} />
+            <Route path="reports" element={<ReportsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Route>

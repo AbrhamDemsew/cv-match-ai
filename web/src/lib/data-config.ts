@@ -35,6 +35,30 @@ export function requireAnalyzeFunctionId(): string {
   return environment.analyzeFunctionId
 }
 
+export function requireReportsBucketId(): string {
+  if (!environment.reportsBucketId) {
+    throw new DataConfigurationError(
+      'The PDF reports storage bucket ID is missing. Add VITE_APPWRITE_REPORTS_BUCKET_ID and restart the dev server.',
+    )
+  }
+
+  return environment.reportsBucketId
+}
+
+export function requireReportFunctionId(): string {
+  if (!environment.reportFunctionId) {
+    throw new DataConfigurationError(
+      'The PDF report generator function ID is missing. Add VITE_APPWRITE_REPORT_FUNCTION_ID and restart the dev server.',
+    )
+  }
+
+  return environment.reportFunctionId
+}
+
 export function isDataConfigured(): boolean {
   return environment.isDataConfigured
+}
+
+export function isReportsConfigured(): boolean {
+  return environment.isReportsConfigured
 }

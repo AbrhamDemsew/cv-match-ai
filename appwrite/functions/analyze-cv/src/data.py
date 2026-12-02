@@ -8,6 +8,7 @@ Enforces explicit resource ownership verification for resumes and jobs.
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from appwrite.client import Client
@@ -21,6 +22,7 @@ from src.exceptions import (
     AnalysisNotFoundError,
     InternalError,
     JobNotFoundError,
+    QuotaExceededError,
     ResumeNotFoundError,
 )
 
@@ -64,6 +66,10 @@ def normalize_document(doc: Any) -> dict[str, Any]:
             result["$collectionId"] = doc.collection_id
         if hasattr(doc, "database_id"):
             result["$databaseId"] = doc.database_id
+        if hasattr(doc, "createdat") and "$createdAt" not in result:
+            result["$createdAt"] = doc.createdat
+        if hasattr(doc, "updatedat") and "$updatedAt" not in result:
+            result["$updatedAt"] = doc.updatedat
         if hasattr(doc, "permissions"):
             result["$permissions"] = doc.permissions
         return result
@@ -77,6 +83,10 @@ def normalize_document(doc: Any) -> dict[str, Any]:
                 doc_id = d.get("$id", getattr(doc, "id", ""))
                 merged["$id"] = doc_id
                 merged["id"] = doc_id
+                if "$createdAt" in d and "$createdAt" not in merged:
+                    merged["$createdAt"] = d["$createdAt"]
+                if "$updatedAt" in d and "$updatedAt" not in merged:
+                    merged["$updatedAt"] = d["$updatedAt"]
                 return merged
             return d
 
@@ -309,3 +319,114 @@ def update_resume_extraction_status(
     except AppwriteException as exc:
         # Non-fatal metadata update failure; log warning
         logger.warning("Failed to update resume extraction status: %s", exc)
+
+
+def _parse_iso_timestamp(value: Any) -> datetime | None:
+    """Parse an Appwrite ISO-8601 timestamp string into an aware UTC datetime."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = value.strip()
+    if normalized.endswith("Z"):
+        normalized = f"{normalized[:-1]}+00:00"
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def check_user_analysis_quota(
+    client: Client,
+    database_id: str,
+    user_id: str,
+    hourly_limit: int = 10,
+    daily_limit: int = 30,
+    exclude_analysis_id: str | None = None,
+    now: datetime | None = None,
+) -> None:
+    """
+    Enforce per-user hourly and daily CV analysis quotas against stored analyses rows.
+
+    Excludes the current pre-created analysis record (so triggering a queued run does
+    not double-count itself) and excludes prior quota rejections (`QUOTA_EXCEEDED`).
+
+    Raises:
+        QuotaExceededError: If hourly or daily quota is reached or exceeded.
+        InternalError: If the quota check query fails unexpectedly.
+    """
+    current_time = now.astimezone(UTC) if now else datetime.now(UTC)
+    one_hour_ago = current_time - timedelta(hours=1)
+    one_day_ago = current_time - timedelta(hours=24)
+    one_day_ago_iso = one_day_ago.isoformat().replace("+00:00", "Z")
+
+    databases = Databases(client)
+    hourly_count = 0
+    daily_count = 0
+    cursor_after: str | None = None
+    page_size = 100
+
+    try:
+        while True:
+            queries = [
+                Query.equal("user_id", user_id),
+                Query.greater_than_equal("$createdAt", one_day_ago_iso),
+                Query.limit(page_size),
+            ]
+            if cursor_after:
+                queries.append(Query.cursor_after(cursor_after))
+
+            result = databases.list_documents(
+                database_id,
+                "analyses",
+                queries=queries,
+            )
+            docs = normalize_document_list(result)
+            if not docs:
+                break
+
+            for doc in docs:
+                doc_id = str(doc.get("$id") or doc.get("id") or "")
+                if exclude_analysis_id and doc_id == exclude_analysis_id:
+                    continue
+                if (
+                    doc.get("status") == "failed"
+                    and doc.get("error_code") == "QUOTA_EXCEEDED"
+                ):
+                    continue
+
+                created_at = _parse_iso_timestamp(doc.get("$createdAt"))
+                if created_at is None:
+                    # Fallback if mocked or missing timestamp: count toward daily bucket safely
+                    daily_count += 1
+                    continue
+
+                if created_at >= one_day_ago:
+                    daily_count += 1
+                if created_at >= one_hour_ago:
+                    hourly_count += 1
+
+            if hourly_count >= hourly_limit:
+                raise QuotaExceededError(
+                    f"Hourly analysis limit ({hourly_limit} per hour) reached. "
+                    "Please try again later."
+                )
+            if daily_count >= daily_limit:
+                raise QuotaExceededError(
+                    f"Daily analysis limit ({daily_limit} per 24 hours) reached. "
+                    "Please try again later."
+                )
+
+            if len(docs) < page_size:
+                break
+            last_id = str(docs[-1].get("$id") or docs[-1].get("id") or "")
+            if not last_id or last_id == cursor_after:
+                break
+            cursor_after = last_id
+
+    except QuotaExceededError:
+        raise
+    except AppwriteException as exc:
+        logger.error("Failed to verify user analysis quota: %s", exc.message)
+        raise InternalError("Database error verifying analysis quota.") from exc

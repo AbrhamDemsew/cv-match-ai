@@ -11,6 +11,16 @@
       "execute": ["users"],
       "timeout": 300,
       "enabled": true
+    },
+    {
+      "$id": "generate-report",
+      "name": "generate-report",
+      "runtime": "python-3.12",
+      "path": "functions/generate-report",
+      "entrypoint": "src/main.py",
+      "execute": ["users"],
+      "timeout": 60,
+      "enabled": true
     }
   ]
 }

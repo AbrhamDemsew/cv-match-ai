@@ -106,6 +106,21 @@ export const recommendationRowSchema = z.object({
   suggested_action: nullishText(1000),
 })
 
+export const reportRowSchema = z.object({
+  ...systemRowShape,
+  user_id: idSchema,
+  analysis_id: idSchema,
+  storage_file_id: idSchema,
+})
+
+export const generateReportResponseSchema = z.object({
+  reportId: idSchema,
+  analysisId: idSchema,
+  storageFileId: idSchema,
+  status: z.literal('ready'),
+  reused: z.boolean().optional().default(false),
+})
+
 export type ProfileRowData = z.infer<typeof profileRowSchema>
 export type ResumeRowData = z.infer<typeof resumeRowSchema>
 export type JobRowData = z.infer<typeof jobRowSchema>
@@ -113,3 +128,4 @@ export type JobRequirementRowData = z.infer<typeof jobRequirementRowSchema>
 export type AnalysisRowData = z.infer<typeof analysisRowSchema>
 export type RequirementMatchRowData = z.infer<typeof requirementMatchRowSchema>
 export type RecommendationRowData = z.infer<typeof recommendationRowSchema>
+export type ReportRowData = z.infer<typeof reportRowSchema>

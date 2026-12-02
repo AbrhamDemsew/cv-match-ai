@@ -34,6 +34,7 @@ from cvmatch_core.pdf.extractor import extract_pdf
 from src.auth import extract_caller_identity, verify_caller_identity
 from src.config import Config, load_config
 from src.data import (
+    check_user_analysis_quota,
     download_resume_pdf,
     get_analysis,
     get_job,
@@ -186,6 +187,16 @@ def main(context: Any) -> Any:
                     },
                     200,
                 )
+
+        # 5b. Enforce per-user hourly and daily quota before storage download or AI invocation
+        check_user_analysis_quota(
+            server_client,
+            config.database_id,
+            identity.user_id,
+            hourly_limit=config.analysis_quota_hourly,
+            daily_limit=config.analysis_quota_daily,
+            exclude_analysis_id=analysis_request.analysis_id,
+        )
 
         # 6. Fetch and ownership-verify resume metadata
         resume_doc = get_resume(

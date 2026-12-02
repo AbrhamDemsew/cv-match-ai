@@ -81,6 +81,17 @@ class AIRateLimitError(AnalysisFunctionError):
     )
 
 
+class QuotaExceededError(AnalysisFunctionError):
+    """Raised when a user exceeds hourly or daily CV analysis quota limits."""
+
+    error_code = "QUOTA_EXCEEDED"
+    status_code = 429
+    safe_message = (
+        "You have reached your hourly or daily analysis limit. "
+        "Please wait before starting another analysis."
+    )
+
+
 class AIProviderError(AnalysisFunctionError):
     """Raised when the AI provider returns a server error or network failure."""
 
