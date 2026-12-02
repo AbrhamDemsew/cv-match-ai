@@ -257,3 +257,81 @@ export function getDataErrorMessage(error: unknown): string {
 
   return 'Something went wrong while completing that request. Please try again.'
 }
+
+export interface AnalysisErrorPresentation {
+  heading: string
+  fallbackMessage: string
+  tone: 'warning' | 'danger'
+}
+
+function hasErrorName(error: unknown, name: string): boolean {
+  return error instanceof Error && error.name === name
+}
+
+/**
+ * Resolve an accurate UI heading, fallback copy, and severity tone for errors on
+ * the analysis detail page so validation, authorization, and network failures are
+ * never mislabeled as "Analysis Not Found".
+ */
+export function resolveAnalysisErrorPresentation(
+  error: unknown,
+  errorMessage: string | null | undefined,
+): AnalysisErrorPresentation {
+  const normalizedMessage = errorMessage?.trim() ?? ''
+
+  if (
+    isDatabaseTableNotFoundError(error) ||
+    isTableNotFoundError(error) ||
+    /\b(table|collection)\b/i.test(normalizedMessage)
+  ) {
+    return {
+      heading: 'Database Table Not Found',
+      fallbackMessage:
+        'A required database table was not found in Appwrite. Please verify your table configuration.',
+      tone: 'warning',
+    }
+  }
+
+  if (error instanceof DataValidationError || hasErrorName(error, 'DataValidationError')) {
+    return {
+      heading: 'Unable to Load Analysis Data',
+      fallbackMessage:
+        'The analysis data returned by Appwrite was not in the expected format.',
+      tone: 'danger',
+    }
+  }
+
+  if (
+    error instanceof DataAuthorizationError ||
+    hasErrorName(error, 'DataAuthorizationError') ||
+    (error instanceof AppwriteException && (error.code === 401 || error.code === 403))
+  ) {
+    return {
+      heading: 'Access Denied',
+      fallbackMessage: 'You do not have permission to view this CV analysis.',
+      tone: 'danger',
+    }
+  }
+
+  if (
+    error instanceof DataNotFoundError ||
+    hasErrorName(error, 'DataNotFoundError') ||
+    isRowNotFoundError(error) ||
+    (error instanceof AppwriteException && error.code === 404) ||
+    (!error && !normalizedMessage) ||
+    /could not be found|not found/i.test(normalizedMessage)
+  ) {
+    return {
+      heading: 'Analysis Not Found',
+      fallbackMessage:
+        'The requested CV analysis could not be loaded or may have been deleted.',
+      tone: 'danger',
+    }
+  }
+
+  return {
+    heading: 'Unable to Load Analysis',
+    fallbackMessage: 'Something went wrong while loading this CV analysis. Please try again.',
+    tone: 'danger',
+  }
+}

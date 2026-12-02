@@ -35,15 +35,25 @@ import {
 import {
   AmbiguousTriggerError,
   DataAuthorizationError,
+  DataConfigurationError,
   DataNotFoundError,
+  DataValidationError,
   DatabaseTableNotFoundError,
   isDatabaseTableNotFoundError,
   isTableNotFoundError,
   getDataErrorMessage,
+  resolveAnalysisErrorPresentation,
 } from './data-errors.ts'
 import { AppwriteException } from 'appwrite'
-import { fetchAnalysisDetails } from './analysis-details.ts'
-import { resolvePollingInterval } from './analysis-polling.ts'
+import {
+  fetchAnalysisDetails,
+  normalizeRecommendationPriority,
+  parseRecommendationRow,
+} from './analysis-details.ts'
+import {
+  isNonTransientPollingError,
+  resolvePollingInterval,
+} from './analysis-polling.ts'
 import type {
   Analysis,
   JobWithRequirements,
@@ -272,20 +282,96 @@ test('requirementMatchRowSchema validates Appwrite requirement_matches row forma
 })
 
 test('recommendationRowSchema validates Appwrite recommendations row format', () => {
-  const valid = {
+  const baseRow = {
     $id: 'rec-1',
     $createdAt: '2026-11-19T12:00:00Z',
     $updatedAt: '2026-11-19T12:00:00Z',
     analysis_id: 'analysis-123',
     category: 'ats',
-    priority: 'high',
+    priority: 'high' as string | number,
     title: 'Standardize Section Headings',
     description: 'Use standard headings like Experience and Education',
     suggested_action: 'Rename Work History to Experience',
   }
-  const parsed = recommendationRowSchema.safeParse(valid)
-  assert.ok(parsed.success)
-  assert.equal(parsed.data.priority, 'high')
+
+  // Accepts legacy string enum values (exact and case-insensitive)
+  for (const strPriority of ['high', 'medium', 'low', 'HIGH', ' Medium ']) {
+    const parsed = recommendationRowSchema.safeParse({ ...baseRow, priority: strPriority })
+    assert.ok(parsed.success, `Expected string priority ${strPriority} to validate`)
+  }
+
+  // Accepts backend integer priorities 1..5
+  for (const intPriority of [1, 2, 3, 4, 5]) {
+    const parsed = recommendationRowSchema.safeParse({ ...baseRow, priority: intPriority })
+    assert.ok(parsed.success, `Expected integer priority ${intPriority} to validate`)
+    assert.equal(parsed.data.priority, intPriority)
+  }
+
+  // Rejects out-of-range integers, floats, and unknown strings
+  for (const badPriority of [0, 6, -1, 1.5, 'urgent', '', null, undefined]) {
+    const parsed = recommendationRowSchema.safeParse({ ...baseRow, priority: badPriority })
+    assert.equal(parsed.success, false, `Expected invalid priority ${String(badPriority)} to fail`)
+  }
+})
+
+test('parseRecommendationRow normalizes integer 1..5 and string priorities and empty suggested_action', () => {
+  const baseRow = {
+    $id: 'rec-1',
+    $createdAt: '2026-11-19T12:00:00Z',
+    $updatedAt: '2026-11-19T12:00:00Z',
+    analysis_id: 'analysis-123',
+    category: 'skills',
+    title: 'Quantify Backend Scale',
+    description: 'Add throughput and latency metrics to work history.',
+    suggested_action: 'Include QPS figures',
+  }
+
+  // 1 is highest priority (1-2 -> high, 3 -> medium, 4-5 -> low)
+  const expectedMapping: Array<[number | string, 'high' | 'medium' | 'low']> = [
+    [1, 'high'],
+    [2, 'high'],
+    [3, 'medium'],
+    [4, 'low'],
+    [5, 'low'],
+    ['high', 'high'],
+    ['medium', 'medium'],
+    ['low', 'low'],
+    ['HIGH', 'high'],
+  ]
+
+  for (const [rawPriority, expected] of expectedMapping) {
+    assert.equal(normalizeRecommendationPriority(rawPriority), expected)
+    const rec = parseRecommendationRow({ ...baseRow, priority: rawPriority }, 'analysis-123')
+    assert.equal(rec.priority, expected)
+    assert.equal(rec.suggestedAction, 'Include QPS figures')
+  }
+
+  // Empty and whitespace-only suggested_action normalize to null
+  assert.equal(
+    parseRecommendationRow({ ...baseRow, priority: 1, suggested_action: '' }, 'analysis-123')
+      .suggestedAction,
+    null,
+  )
+  assert.equal(
+    parseRecommendationRow({ ...baseRow, priority: 2, suggested_action: '   ' }, 'analysis-123')
+      .suggestedAction,
+    null,
+  )
+  assert.equal(
+    parseRecommendationRow({ ...baseRow, priority: 3, suggested_action: null }, 'analysis-123')
+      .suggestedAction,
+    null,
+  )
+
+  // Rejects invalid priority via DataValidationError
+  assert.throws(
+    () => parseRecommendationRow({ ...baseRow, priority: 6 }, 'analysis-123'),
+    (err: unknown) => err instanceof DataValidationError,
+  )
+  assert.throws(
+    () => parseRecommendationRow({ ...baseRow, priority: 'urgent' }, 'analysis-123'),
+    (err: unknown) => err instanceof DataValidationError,
+  )
 })
 
 test('backend error-code mappings return specific actionable messages for Phase 6 error codes', () => {
@@ -1056,19 +1142,89 @@ test('fetchAnalysisDetails fetches full result data when status is completed', a
   assert.equal(recCalls, 1)
 })
 
-test('resolvePollingInterval controls polling frequency and termination safely', () => {
-  // Polling continues at 3000ms while processing
+test('resolvePollingInterval controls polling frequency and stops on query errors', () => {
+  // Polling continues at 3000ms while processing and healthy
   assert.equal(resolvePollingInterval('processing'), 3000)
+  assert.equal(resolvePollingInterval('processing', { status: 'success', error: null }), 3000)
 
-  // Polling stops immediately upon confirmed completed
+  // Polling stops immediately upon confirmed completed or failed
   assert.equal(resolvePollingInterval('completed'), false)
-
-  // Polling stops immediately upon confirmed failed
   assert.equal(resolvePollingInterval('failed'), false)
 
   // Polling does not run on unknown/missing status
   assert.equal(resolvePollingInterval(undefined), false)
   assert.equal(resolvePollingInterval('unknown_state'), false)
+
+  // Polling MUST stop when query fails even if stale cached status is still 'processing'
+  assert.equal(
+    resolvePollingInterval('processing', {
+      status: 'error',
+      error: new DataValidationError('The recommendation data returned by Appwrite was not in the expected format.'),
+    }),
+    false,
+  )
+  assert.equal(
+    resolvePollingInterval('processing', {
+      status: 'error',
+      error: new Error('Network error'),
+    }),
+    false,
+  )
+
+  // Polling also stops immediately for non-transient errors regardless of status
+  for (const nonTransientError of [
+    new DataValidationError(),
+    new DatabaseTableNotFoundError('recommendations'),
+    new DataAuthorizationError(),
+    new DataConfigurationError(),
+    new DataNotFoundError(),
+  ]) {
+    assert.equal(isNonTransientPollingError(nonTransientError), true)
+    assert.equal(
+      resolvePollingInterval('processing', { status: 'success', error: nonTransientError }),
+      false,
+    )
+  }
+
+  // Transient network/server errors are not treated as non-transient
+  assert.equal(isNonTransientPollingError(new TypeError('Failed to fetch')), false)
+  assert.equal(
+    isNonTransientPollingError(new AppwriteException('Server error', 500, 'general_unknown')),
+    false,
+  )
+})
+
+test('resolveAnalysisErrorPresentation maps headings accurately without defaulting all errors to Analysis Not Found', () => {
+  const validationErr = new DataValidationError(
+    'The recommendation data returned by Appwrite was not in the expected format.',
+  )
+  const validationPresentation = resolveAnalysisErrorPresentation(
+    validationErr,
+    validationErr.message,
+  )
+  assert.equal(validationPresentation.heading, 'Unable to Load Analysis Data')
+  assert.notEqual(validationPresentation.heading, 'Analysis Not Found')
+  assert.equal(validationPresentation.tone, 'danger')
+
+  const tableErr = new DatabaseTableNotFoundError('recommendations')
+  const tablePresentation = resolveAnalysisErrorPresentation(tableErr, tableErr.message)
+  assert.equal(tablePresentation.heading, 'Database Table Not Found')
+  assert.equal(tablePresentation.tone, 'warning')
+
+  const authErr = new DataAuthorizationError('You do not have access to that record.')
+  const authPresentation = resolveAnalysisErrorPresentation(authErr, authErr.message)
+  assert.equal(authPresentation.heading, 'Access Denied')
+
+  const notFoundErr = new DataNotFoundError('The requested CV analysis could not be found.')
+  const notFoundPresentation = resolveAnalysisErrorPresentation(notFoundErr, notFoundErr.message)
+  assert.equal(notFoundPresentation.heading, 'Analysis Not Found')
+
+  const networkErr = new TypeError('Failed to fetch')
+  const networkPresentation = resolveAnalysisErrorPresentation(
+    networkErr,
+    'Unable to reach the data service.',
+  )
+  assert.equal(networkPresentation.heading, 'Unable to Load Analysis')
 })
 
 test('isTableNotFoundError identifies table_not_found and collection_not_found accurately', () => {

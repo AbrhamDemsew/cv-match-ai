@@ -12,6 +12,23 @@ const idSchema = z.string().trim().min(1).max(36)
 const timestampSchema = z.string().min(1)
 const nullishText = (max: number) => z.string().max(max).nullish()
 
+/**
+ * Recommendation priority stored in Appwrite as either:
+ * - Backend integer 1..5 (1 = highest priority, 5 = lowest priority)
+ * - Legacy/UI string enum 'high' | 'medium' | 'low' (case-insensitive)
+ */
+export const recommendationRowPrioritySchema = z.union([
+  z.number().int().min(1).max(5),
+  z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        (RECOMMENDATION_PRIORITIES as readonly string[]).includes(value.toLowerCase()),
+      { message: 'Invalid recommendation priority.' },
+    ),
+])
+
 const systemRowShape = {
   $id: idSchema,
   $createdAt: timestampSchema,
@@ -83,7 +100,7 @@ export const recommendationRowSchema = z.object({
   ...systemRowShape,
   analysis_id: idSchema,
   category: z.string().min(1).max(100),
-  priority: z.enum(RECOMMENDATION_PRIORITIES),
+  priority: recommendationRowPrioritySchema,
   title: z.string().min(1).max(200),
   description: z.string().min(1).max(2000),
   suggested_action: nullishText(1000),

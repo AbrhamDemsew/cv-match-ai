@@ -42,7 +42,10 @@ export function useAnalyses() {
   }
 }
 
-import { resolvePollingInterval } from '../lib/analysis-polling'
+import {
+  isNonTransientPollingError,
+  resolvePollingInterval,
+} from '../lib/analysis-polling'
 export { resolvePollingInterval }
 
 export function useAnalysis(analysisId: string | undefined) {
@@ -59,12 +62,15 @@ export function useAnalysis(analysisId: string | undefined) {
       return getAnalysis(currentUser.id, analysisId)
     },
     enabled: Boolean(user && analysisId && environment.isDataConfigured),
-    refetchInterval: (query) => resolvePollingInterval(query.state.data?.status),
-    retry: 2,
+    refetchInterval: (query) =>
+      resolvePollingInterval(query.state.data?.status, {
+        status: query.state.status,
+        error: query.state.error,
+      }),
+    retry: (failureCount, error) => !isNonTransientPollingError(error) && failureCount < 2,
   })
 
-  // Transient background polling errors are masked when previously known processing data is available
-  const isError = Boolean(analysisQuery.error && !analysisQuery.data)
+  const isError = analysisQuery.isError
 
   return {
     analysis: analysisQuery.data ?? null,
@@ -91,12 +97,14 @@ export function useAnalysisDetails(analysisId: string | undefined) {
     },
     enabled: Boolean(user && analysisId && environment.isDataConfigured),
     refetchInterval: (query) =>
-      resolvePollingInterval(query.state.data?.analysis.status),
-    retry: 2,
+      resolvePollingInterval(query.state.data?.analysis.status, {
+        status: query.state.status,
+        error: query.state.error,
+      }),
+    retry: (failureCount, error) => !isNonTransientPollingError(error) && failureCount < 2,
   })
 
-  // Transient background polling errors are masked when previously known processing data is available
-  const isError = Boolean(detailsQuery.error && !detailsQuery.data)
+  const isError = detailsQuery.isError
 
   return {
     details: detailsQuery.data ?? null,

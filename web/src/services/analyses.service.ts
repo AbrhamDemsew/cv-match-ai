@@ -18,12 +18,17 @@ import {
 import { assertRecordOwnership } from '../lib/data-security'
 import {
   analysisRowSchema,
-  recommendationRowSchema,
   requirementMatchRowSchema,
   type AnalysisRowData,
   type RecommendationRowData,
   type RequirementMatchRowData,
 } from '../lib/validation/data'
+import {
+  fetchAnalysisDetails,
+  normalizeRecommendationPriority,
+  parseRecommendationRow,
+  type FetchAnalysisDetailsOptions,
+} from '../lib/analysis-details'
 import { getJobWithRequirements } from './jobs.service'
 import { getResume } from './resumes.service'
 import type {
@@ -111,31 +116,7 @@ function parseRequirementMatchRow(
   }
 }
 
-function parseRecommendationRow(
-  row: RecommendationRow,
-  expectedAnalysisId: string,
-): Recommendation {
-  const parsed = recommendationRowSchema.safeParse(row)
-  if (!parsed.success) {
-    throw new DataValidationError(
-      'The recommendation data returned by Appwrite was not in the expected format.',
-    )
-  }
-  if (parsed.data.analysis_id !== expectedAnalysisId) {
-    throw new DataAuthorizationError('Recommendation parent mismatch.')
-  }
-
-  return {
-    id: parsed.data.$id,
-    analysisId: parsed.data.analysis_id,
-    category: parsed.data.category,
-    priority: parsed.data.priority,
-    title: parsed.data.title,
-    description: parsed.data.description,
-    suggestedAction: parsed.data.suggested_action ?? null,
-    createdAt: parsed.data.$createdAt,
-  }
-}
+export { normalizeRecommendationPriority, parseRecommendationRow }
 
 import {
   executeAsyncAnalysisTrigger,
@@ -294,11 +275,6 @@ export async function getRecommendations(
     throw error
   }
 }
-
-import {
-  fetchAnalysisDetails,
-  type FetchAnalysisDetailsOptions,
-} from '../lib/analysis-details'
 
 export type { FetchAnalysisDetailsOptions }
 

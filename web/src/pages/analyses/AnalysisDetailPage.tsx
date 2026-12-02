@@ -10,7 +10,11 @@ import {
 } from 'lucide-react'
 import { useAnalysisDetails, useDeleteAnalysis } from '../../hooks/use-analyses'
 import { reconstructCategoryScores } from '../../lib/scoring-client'
-import { DatabaseTableNotFoundError, getFunctionErrorMessage } from '../../lib/data-errors'
+import { formatDateTime } from '../../utils/format'
+import {
+  getFunctionErrorMessage,
+  resolveAnalysisErrorPresentation,
+} from '../../lib/data-errors'
 import { ScoreGauge } from '../../components/analyses/ScoreGauge'
 import { CategoryBreakdownChart } from '../../components/analyses/CategoryBreakdownChart'
 import { AtsReadinessCard } from '../../components/analyses/AtsReadinessCard'
@@ -55,8 +59,37 @@ export function AnalysisDetailPage() {
     )
   }
 
+  if (isError || !details) {
+    const errorPresentation = resolveAnalysisErrorPresentation(error, errorMessage)
+    const isWarning = errorPresentation.tone === 'warning'
+
+    return (
+      <div className="mx-auto max-w-xl text-center py-12 space-y-4">
+        <div
+          className={`mx-auto flex size-12 items-center justify-center rounded-full ${
+            isWarning ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'
+          }`}
+        >
+          {isWarning ? <AlertTriangle className="size-6" /> : <FileText className="size-6" />}
+        </div>
+        <h2 className="text-lg font-bold text-slate-900">{errorPresentation.heading}</h2>
+        <p className="text-sm text-slate-600">
+          {errorMessage || errorPresentation.fallbackMessage}
+        </p>
+        <div className="pt-2 flex justify-center gap-3">
+          <Button variant="secondary" onClick={() => refetch()}>
+            Retry
+          </Button>
+          <Link to="/analyses">
+            <Button variant="primary">Back to Analyses</Button>
+          </Link>
+        </div>
+      </div>
+    )
+  }
+
   // If still processing, show animated status poller immediately
-  if (details?.analysis.status === 'processing') {
+  if (details.analysis.status === 'processing') {
     return (
       <div className="mx-auto max-w-5xl py-8 space-y-6">
         <div className="flex items-center gap-2">
@@ -69,43 +102,6 @@ export function AnalysisDetailPage() {
           <span className="text-sm font-medium text-slate-500">Back to all analyses</span>
         </div>
         <AnalysisStatusPoller startedAt={details.analysis.createdAt} />
-      </div>
-    )
-  }
-
-  const isMissingTable =
-    error instanceof DatabaseTableNotFoundError ||
-    (error instanceof Error && error.name === 'DatabaseTableNotFoundError') ||
-    errorMessage?.includes('table') ||
-    errorMessage?.includes('collection')
-
-  if (isError || !details) {
-    return (
-      <div className="mx-auto max-w-xl text-center py-12 space-y-4">
-        <div
-          className={`mx-auto flex size-12 items-center justify-center rounded-full ${
-            isMissingTable ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'
-          }`}
-        >
-          {isMissingTable ? <AlertTriangle className="size-6" /> : <FileText className="size-6" />}
-        </div>
-        <h2 className="text-lg font-bold text-slate-900">
-          {isMissingTable ? 'Database Table Not Found' : 'Analysis Not Found'}
-        </h2>
-        <p className="text-sm text-slate-600">
-          {errorMessage ||
-            (isMissingTable
-              ? 'A required database table was not found in Appwrite. Please verify your table configuration.'
-              : 'The requested CV analysis could not be loaded or may have been deleted.')}
-        </p>
-        <div className="pt-2 flex justify-center gap-3">
-          <Button variant="secondary" onClick={() => refetch()}>
-            Retry
-          </Button>
-          <Link to="/analyses">
-            <Button variant="primary">Back to Analyses</Button>
-          </Link>
-        </div>
       </div>
     )
   }
@@ -187,10 +183,7 @@ export function AnalysisDetailPage() {
             <StatusBadge tone="success">Analysis Completed</StatusBadge>
             <span className="flex items-center gap-1 text-xs text-slate-500">
               <Calendar className="size-3.5" />
-              {new Date(analysis.createdAt).toLocaleDateString(undefined, {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              })}
+              {formatDateTime(analysis.createdAt)}
             </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 pt-1">

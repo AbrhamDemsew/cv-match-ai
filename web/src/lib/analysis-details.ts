@@ -1,3 +1,6 @@
+import { DataAuthorizationError, DataValidationError } from './data-errors.ts'
+import type { RecommendationPriority } from './data-constants.ts'
+import { recommendationRowSchema } from './validation/data.ts'
 import type {
   Analysis,
   AnalysisDetails,
@@ -6,6 +9,76 @@ import type {
   RequirementMatch,
   Resume,
 } from '../types/data.ts'
+
+/**
+ * Map persisted recommendation priority into UI enum values.
+ *
+ * Backend schemas (`appwrite/functions/analyze-cv/src/schemas.py`) define priority
+ * as an integer 1..5 where 1 is highest priority:
+ * - 1–2 -> 'high'
+ * - 3   -> 'medium'
+ * - 4–5 -> 'low'
+ *
+ * String values ('high' | 'medium' | 'low', case-insensitive) are preserved for
+ * backwards compatibility.
+ */
+export function normalizeRecommendationPriority(
+  priority: number | string,
+): RecommendationPriority {
+  if (typeof priority === 'number') {
+    if (priority <= 2) {
+      return 'high'
+    }
+    if (priority === 3) {
+      return 'medium'
+    }
+    return 'low'
+  }
+
+  const normalized = priority.trim().toLowerCase()
+  if (normalized === 'high' || normalized === 'medium' || normalized === 'low') {
+    return normalized
+  }
+
+  throw new DataValidationError(
+    'The recommendation data returned by Appwrite was not in the expected format.',
+  )
+}
+
+/**
+ * Validate and normalize a raw Appwrite `recommendations` row into a domain Recommendation.
+ */
+export function parseRecommendationRow(
+  row: unknown,
+  expectedAnalysisId: string,
+): Recommendation {
+  const parsed = recommendationRowSchema.safeParse(row)
+  if (!parsed.success) {
+    throw new DataValidationError(
+      'The recommendation data returned by Appwrite was not in the expected format.',
+    )
+  }
+  if (parsed.data.analysis_id !== expectedAnalysisId) {
+    throw new DataAuthorizationError('Recommendation parent mismatch.')
+  }
+
+  const rawSuggestedAction = parsed.data.suggested_action
+  const suggestedAction =
+    typeof rawSuggestedAction === 'string' && rawSuggestedAction.trim().length > 0
+      ? rawSuggestedAction
+      : null
+
+  return {
+    id: parsed.data.$id,
+    analysisId: parsed.data.analysis_id,
+    category: parsed.data.category,
+    priority: normalizeRecommendationPriority(parsed.data.priority),
+    title: parsed.data.title,
+    description: parsed.data.description,
+    suggestedAction,
+    createdAt: parsed.data.$createdAt,
+  }
+}
 
 export interface FetchAnalysisDetailsOptions {
   getAnalysisFn: (userId: string, analysisId: string) => Promise<Analysis>
