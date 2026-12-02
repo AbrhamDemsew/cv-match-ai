@@ -7,7 +7,7 @@ from src.config import Config, load_config
 def test_load_config_valid() -> None:
     env = {
         "GEMINI_API_KEY": "test-gemini-key",
-        "GEMINI_MODEL": "gemini-2.0-flash",
+        "GEMINI_MODEL": "gemini-3.8-flash",
         "APPWRITE_API_KEY": "test-appwrite-key",
         "APPWRITE_FUNCTION_API_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
         "APPWRITE_FUNCTION_PROJECT_ID": "test-project-id",
@@ -17,7 +17,7 @@ def test_load_config_valid() -> None:
     cfg = load_config(env)
     assert isinstance(cfg, Config)
     assert cfg.gemini_api_key == "test-gemini-key"
-    assert cfg.gemini_model == "gemini-2.0-flash"
+    assert cfg.gemini_model == "gemini-3.8-flash"
     assert cfg.appwrite_api_key == "test-appwrite-key"
     assert cfg.appwrite_endpoint == "https://fra.cloud.appwrite.io/v1"
     assert cfg.appwrite_project_id == "test-project-id"
@@ -34,10 +34,65 @@ def test_load_config_defaults() -> None:
         "APPWRITE_FUNCTION_PROJECT_ID": "test-project-id",
     }
     cfg = load_config(env)
-    assert cfg.gemini_model == "gemini-2.0-flash"
+    assert cfg.gemini_model == "gemini-3.8-flash"
     assert cfg.database_id == "cvmatch"
     assert cfg.resumes_bucket_id == "resumes"
     assert cfg.scoring_version == "1.0"
+    assert cfg.fallback_models == ("gemini-3.8-flash", "gemini-3.1-flash-lite")
+    assert cfg.enable_pro_fallback is False
+
+
+def test_load_config_fallback_models_custom() -> None:
+    env = {
+        "GEMINI_API_KEY": "test-gemini-key",
+        "APPWRITE_API_KEY": "test-appwrite-key",
+        "APPWRITE_FUNCTION_API_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
+        "APPWRITE_FUNCTION_PROJECT_ID": "test-project-id",
+        "GEMINI_MODEL": "custom-primary",
+        "GEMINI_FALLBACK_MODELS": "custom-primary, models/gemini-3.1-flash-lite, extra-model, extra-model",
+    }
+    cfg = load_config(env)
+    assert cfg.gemini_model == "custom-primary"
+    # Deduplicated, normalized (models/ stripped), order preserved
+    assert cfg.fallback_models == (
+        "custom-primary",
+        "gemini-3.1-flash-lite",
+        "extra-model",
+    )
+    assert cfg.enable_pro_fallback is False
+
+
+def test_load_config_pro_fallback_disabled_by_default() -> None:
+    env = {
+        "GEMINI_API_KEY": "test-gemini-key",
+        "APPWRITE_API_KEY": "test-appwrite-key",
+        "APPWRITE_FUNCTION_API_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
+        "APPWRITE_FUNCTION_PROJECT_ID": "test-project-id",
+        # Even if someone attempts to pass pro-preview in fallback models, without pro toggle it is filtered out
+        "GEMINI_FALLBACK_MODELS": "gemini-3.8-flash, gemini-3.1-pro-preview, gemini-3.1-flash-lite",
+        "GEMINI_ENABLE_PRO_FALLBACK": "false",
+    }
+    cfg = load_config(env)
+    assert cfg.enable_pro_fallback is False
+    assert "gemini-3.1-pro-preview" not in cfg.fallback_models
+    assert cfg.fallback_models == ("gemini-3.8-flash", "gemini-3.1-flash-lite")
+
+
+def test_load_config_pro_fallback_enabled() -> None:
+    env = {
+        "GEMINI_API_KEY": "test-gemini-key",
+        "APPWRITE_API_KEY": "test-appwrite-key",
+        "APPWRITE_FUNCTION_API_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
+        "APPWRITE_FUNCTION_PROJECT_ID": "test-project-id",
+        "GEMINI_ENABLE_PRO_FALLBACK": "true",
+    }
+    cfg = load_config(env)
+    assert cfg.enable_pro_fallback is True
+    assert cfg.fallback_models == (
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+        "gemini-3.1-pro-preview",
+    )
 
 
 def test_load_config_missing_required() -> None:

@@ -18,7 +18,7 @@ The `analyze-cv` function coordinates the end-to-end analysis workflow:
 
 - **Runtime:** Python 3.12 (`python-3.12`)
 - **Appwrite Cloud:** Works with Appwrite Cloud Functions runtime (1.4+)
-- **AI Provider:** Google Gemini API (`gemini-2.0-flash` default)
+- **AI Provider:** Google Gemini API (`gemini-3.8-flash` default)
 
 ## Directory Structure
 
@@ -59,7 +59,9 @@ Configure these in the Appwrite Console under **Function Settings → Variables 
 | Variable | Description | Example |
 |---|---|---|
 | `GEMINI_API_KEY` | Google Gemini API key from Google AI Studio | `AIzaSy...` |
-| `GEMINI_MODEL` | Gemini model identifier | `gemini-2.0-flash` |
+| `GEMINI_MODEL` | Primary Gemini model identifier | `gemini-3.8-flash` |
+| `GEMINI_FALLBACK_MODELS` | Optional comma-separated fallback models chain | `gemini-3.8-flash,gemini-3.1-flash-lite` |
+| `GEMINI_ENABLE_PRO_FALLBACK` | Enable `gemini-3.1-pro-preview` as last resort (default: false) | `false` |
 | `APPWRITE_API_KEY` | Server API key (scopes: `databases.read/write`, `storage.read`) | `standard_...` |
 | `APPWRITE_DATABASE_ID` | Appwrite Database ID | `cvmatch` |
 | `APPWRITE_RESUMES_BUCKET_ID` | Private Resumes Bucket ID | `resumes` |

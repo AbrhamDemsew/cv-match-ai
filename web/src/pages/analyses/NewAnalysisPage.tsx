@@ -5,6 +5,7 @@ import { useResumes } from '../../hooks/use-resumes'
 import { useJobs } from '../../hooks/use-jobs'
 import { useTriggerAnalysis } from '../../hooks/use-analyses'
 import { filterEligibleResumes, resolvePreselectedResume } from '../../lib/resume-file'
+import { isAmbiguousTriggerError } from '../../lib/data-errors'
 import { Button } from '../../components/common/Button'
 import { FormAlert } from '../../components/forms/FormAlert'
 import { StatusBadge } from '../../components/common/StatusBadge'
@@ -20,7 +21,7 @@ export function NewAnalysisPage() {
 
   const { resumes, isLoading: isLoadingResumes } = useResumes()
   const { jobs, isLoading: isLoadingJobs } = useJobs()
-  const { triggerAnalysis, isTriggering, errorMessage } = useTriggerAnalysis()
+  const { triggerAnalysis, isTriggering, errorMessage, error } = useTriggerAnalysis()
 
   // Allow CVs with extractionStatus === 'completed' or 'pending' to be selected for analysis
   const eligibleResumes = useMemo(() => filterEligibleResumes(resumes), [resumes])
@@ -78,7 +79,37 @@ export function NewAnalysisPage() {
         </div>
       </div>
 
-      {errorMessage ? <FormAlert tone="error">{errorMessage}</FormAlert> : null}
+      {isAmbiguousTriggerError(error) ? (
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-900 dark:text-amber-200 space-y-2">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="size-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold text-amber-900 dark:text-amber-100">
+                Execution Status Unknown (Network Timeout)
+              </p>
+              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+                The analysis record was created and execution was requested, but network confirmation could not be verified. Background processing may already be running safely on the server.
+              </p>
+              <div className="pt-2 flex items-center gap-3">
+                <Link
+                  to={`/analyses/${error.analysisId}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 transition-colors shadow-xs"
+                >
+                  View Analysis Progress
+                </Link>
+                <Link
+                  to="/analyses"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                >
+                  All Analyses
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : errorMessage ? (
+        <FormAlert tone="error">{errorMessage}</FormAlert>
+      ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs space-y-5">

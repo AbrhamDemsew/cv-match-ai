@@ -18,6 +18,7 @@ from appwrite.services.storage import Storage
 
 from src.exceptions import (
     AccessDeniedError,
+    AnalysisNotFoundError,
     InternalError,
     JobNotFoundError,
     ResumeNotFoundError,
@@ -135,6 +136,45 @@ def get_resume(
             "Resume ownership mismatch: document owner does not match caller."
         )
         raise ResumeNotFoundError()
+
+    return doc
+
+
+def get_analysis(
+    client: Client,
+    database_id: str,
+    analysis_id: str,
+    expected_user_id: str,
+) -> dict[str, Any]:
+    """
+    Fetch analyses metadata and verify caller ownership.
+
+    Raises:
+        AnalysisNotFoundError: If analysis record does not exist.
+        AccessDeniedError: If caller lacks permission or user_id does not match caller.
+    """
+    databases = Databases(client)
+    try:
+        raw_doc = databases.get_document(database_id, "analyses", analysis_id)
+    except AppwriteException as exc:
+        if exc.code == 404:
+            raise AnalysisNotFoundError() from exc
+        if exc.code in (401, 403):
+            raise AccessDeniedError() from exc
+        logger.error(
+            "Failed to read analysis document %s: %s", analysis_id, exc.message
+        )
+        raise InternalError("Database error reading analysis.") from exc
+
+    doc = normalize_document(raw_doc)
+
+    # Enforce explicit ownership check
+    doc_user_id = doc.get("user_id")
+    if doc_user_id != expected_user_id:
+        logger.warning(
+            "Analysis ownership mismatch: document owner does not match caller."
+        )
+        raise AccessDeniedError("Caller does not own this analysis record.")
 
     return doc
 

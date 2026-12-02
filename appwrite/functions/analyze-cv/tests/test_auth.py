@@ -14,7 +14,9 @@ from src.auth import (
 from src.exceptions import AccessDeniedError
 
 
-def _make_sdk_user(user_id: str = "user_abc123", email: str = "user@example.com") -> User:
+def _make_sdk_user(
+    user_id: str = "user_abc123", email: str = "user@example.com"
+) -> User:
     """Helper to instantiate an authentic Appwrite SDK User model instance."""
     return User.with_data(
         {
@@ -108,7 +110,10 @@ def test_extract_user_id_from_account_helper() -> None:
     assert _extract_user_id_from_account({"id": "user_dict_2"}) == "user_dict_2"
 
     # 4. Dict with both ($id takes precedence)
-    assert _extract_user_id_from_account({"$id": "primary", "id": "secondary"}) == "primary"
+    assert (
+        _extract_user_id_from_account({"$id": "primary", "id": "secondary"})
+        == "primary"
+    )
 
     # 5. Missing or empty
     assert _extract_user_id_from_account({}) is None
@@ -117,7 +122,9 @@ def test_extract_user_id_from_account_helper() -> None:
 
 
 @patch("src.auth.Account")
-def test_verify_caller_identity_with_sdk_user_model(mock_account_cls: MagicMock) -> None:
+def test_verify_caller_identity_with_sdk_user_model(
+    mock_account_cls: MagicMock,
+) -> None:
     mock_account = MagicMock()
     mock_account.get.return_value = _make_sdk_user("user_abc123")
     mock_account_cls.return_value = mock_account
@@ -135,7 +142,9 @@ def test_verify_caller_identity_with_sdk_user_model(mock_account_cls: MagicMock)
 
 
 @patch("src.auth.Account")
-def test_verify_caller_identity_with_dict_dollar_id(mock_account_cls: MagicMock) -> None:
+def test_verify_caller_identity_with_dict_dollar_id(
+    mock_account_cls: MagicMock,
+) -> None:
     mock_account = MagicMock()
     mock_account.get.return_value = {"$id": "user_abc123", "email": "user@example.com"}
     mock_account_cls.return_value = mock_account
@@ -171,7 +180,9 @@ def test_verify_caller_identity_with_dict_id(mock_account_cls: MagicMock) -> Non
 
 
 @patch("src.auth.Account")
-def test_verify_caller_identity_missing_id_in_response(mock_account_cls: MagicMock) -> None:
+def test_verify_caller_identity_missing_id_in_response(
+    mock_account_cls: MagicMock,
+) -> None:
     mock_account = MagicMock()
     mock_account.get.return_value = {"email": "user@example.com"}
     mock_account_cls.return_value = mock_account
@@ -187,7 +198,9 @@ def test_verify_caller_identity_missing_id_in_response(mock_account_cls: MagicMo
 
 
 @patch("src.auth.Account")
-def test_verify_caller_identity_mismatched_user_id_dict(mock_account_cls: MagicMock) -> None:
+def test_verify_caller_identity_mismatched_user_id_dict(
+    mock_account_cls: MagicMock,
+) -> None:
     mock_account = MagicMock()
     # Token belongs to attacker_user, but header claims victim_user
     mock_account.get.return_value = {
@@ -207,7 +220,9 @@ def test_verify_caller_identity_mismatched_user_id_dict(mock_account_cls: MagicM
 
 
 @patch("src.auth.Account")
-def test_verify_caller_identity_mismatched_user_id_sdk_model(mock_account_cls: MagicMock) -> None:
+def test_verify_caller_identity_mismatched_user_id_sdk_model(
+    mock_account_cls: MagicMock,
+) -> None:
     mock_account = MagicMock()
     # SDK model with attacker_user ID
     mock_account.get.return_value = _make_sdk_user("attacker_user")

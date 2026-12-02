@@ -61,13 +61,13 @@ def test_update_analysis_completed(mock_db_cls: MagicMock) -> None:
         "analysis_123",
         "user_123",
         breakdown,
-        "gemini-2.0-flash",
+        "gemini-3.8-flash",
     )
     mock_db.update_document.assert_called_once()
     call_args = mock_db.update_document.call_args[1]
     assert call_args["data"]["status"] == "completed"
     assert call_args["data"]["compatibility_score"] == 85.0
-    assert call_args["data"]["model_id"] == "gemini-2.0-flash"
+    assert call_args["data"]["model_id"] == "gemini-3.8-flash"
 
 
 @patch("src.persistence.Databases")

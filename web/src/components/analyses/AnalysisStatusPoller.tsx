@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Clock, ShieldCheck, Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Loader2, Clock, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react'
 
 interface AnalysisStatusPollerProps {
   startedAt?: string
@@ -58,6 +59,24 @@ export function AnalysisStatusPoller({ startedAt }: AnalysisStatusPollerProps) {
           />
         </div>
       </div>
+
+      {secondsElapsed > 120 && (
+        <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-left text-xs text-amber-900">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="size-4 shrink-0 text-amber-600 mt-0.5" />
+            <div>
+              <p className="font-semibold text-amber-900">Taking longer than expected?</p>
+              <p className="mt-1 text-amber-800 leading-relaxed">
+                Background processing is still continuing safely on the server. You can keep this page open, or view your ongoing and completed evaluations on the{' '}
+                <Link to="/analyses" className="font-semibold text-brand-700 underline hover:text-brand-800">
+                  Analyses
+                </Link>{' '}
+                page.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500">
         <ShieldCheck className="size-4 text-emerald-600" />

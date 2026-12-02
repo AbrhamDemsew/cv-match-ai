@@ -10,6 +10,59 @@ import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+DEFAULT_PRIMARY_MODEL: str = "gemini-3.8-flash"
+DEFAULT_SECONDARY_MODEL: str = "gemini-3.1-flash-lite"
+PRO_FALLBACK_MODEL: str = "gemini-3.1-pro-preview"
+
+
+def normalize_model_id(model_id: str) -> str:
+    """Normalize model identifier by stripping whitespace and redundant prefixes."""
+    return model_id.strip().removeprefix("models/")
+
+
+def parse_bool(value: str | None) -> bool:
+    """Parse boolean environment variable flag."""
+    if not value:
+        return False
+    return value.strip().lower() in ("true", "1", "yes", "on")
+
+
+def parse_fallback_models(
+    raw_models: str | None,
+    primary_model: str,
+    enable_pro_fallback: bool = False,
+) -> tuple[str, ...]:
+    """
+    Parse, validate, and normalize ordered fallback models list.
+
+    - Primary model is always the first entry.
+    - Default fallback is 'gemini-3.1-flash-lite'.
+    - 'gemini-3.1-pro-preview' is included only if enable_pro_fallback is True.
+    - Duplicates are removed while preserving insertion order.
+    """
+    normalized_primary = normalize_model_id(primary_model) or DEFAULT_PRIMARY_MODEL
+
+    candidates: list[str] = [normalized_primary]
+
+    if raw_models:
+        for item in raw_models.split(","):
+            norm = normalize_model_id(item)
+            if norm and norm not in candidates:
+                candidates.append(norm)
+    else:
+        # Default fallback priority
+        if DEFAULT_SECONDARY_MODEL not in candidates:
+            candidates.append(DEFAULT_SECONDARY_MODEL)
+
+    if enable_pro_fallback:
+        if PRO_FALLBACK_MODEL not in candidates:
+            candidates.append(PRO_FALLBACK_MODEL)
+    else:
+        # Guarantee Pro model cannot be included unless explicitly enabled
+        candidates = [m for m in candidates if m != PRO_FALLBACK_MODEL]
+
+    return tuple(candidates)
+
 
 @dataclass(frozen=True)
 class Config:
@@ -23,6 +76,8 @@ class Config:
     database_id: str
     resumes_bucket_id: str
     scoring_version: str = "1.0"
+    fallback_models: tuple[str, ...] = (DEFAULT_PRIMARY_MODEL, DEFAULT_SECONDARY_MODEL)
+    enable_pro_fallback: bool = False
 
 
 def load_config(env: Mapping[str, str] | None = None) -> Config:
@@ -46,9 +101,17 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
     if not gemini_api_key:
         missing.append("GEMINI_API_KEY")
 
-    gemini_model = source.get("GEMINI_MODEL", "gemini-2.0-flash").strip()
+    gemini_model = normalize_model_id(source.get("GEMINI_MODEL", "").strip())
     if not gemini_model:
-        gemini_model = "gemini-2.0-flash"
+        gemini_model = DEFAULT_PRIMARY_MODEL
+
+    enable_pro_fallback = parse_bool(source.get("GEMINI_ENABLE_PRO_FALLBACK"))
+    raw_fallback_models = source.get("GEMINI_FALLBACK_MODELS")
+    fallback_models = parse_fallback_models(
+        raw_fallback_models,
+        primary_model=gemini_model,
+        enable_pro_fallback=enable_pro_fallback,
+    )
 
     appwrite_api_key = source.get("APPWRITE_API_KEY", "").strip()
     if not appwrite_api_key:
@@ -89,4 +152,6 @@ def load_config(env: Mapping[str, str] | None = None) -> Config:
         database_id=database_id,
         resumes_bucket_id=resumes_bucket_id,
         scoring_version="1.0",
+        fallback_models=fallback_models,
+        enable_pro_fallback=enable_pro_fallback,
     )

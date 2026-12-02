@@ -44,6 +44,14 @@ class JobNotFoundError(AnalysisFunctionError):
     safe_message = "The requested job was not found."
 
 
+class AnalysisNotFoundError(AnalysisFunctionError):
+    """Raised when the specified analysis record cannot be found or is not owned by the caller."""
+
+    error_code = "ANALYSIS_NOT_FOUND"
+    status_code = 404
+    safe_message = "The requested analysis record was not found."
+
+
 class InvalidFileError(AnalysisFunctionError):
     """Raised when the uploaded document fails PDF validation."""
 

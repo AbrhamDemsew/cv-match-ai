@@ -62,6 +62,48 @@ export class AnalysisTriggerError extends Error {
   }
 }
 
+export class AmbiguousTriggerError extends Error {
+  readonly code = 'TRIGGER_AMBIGUOUS'
+  readonly analysisId: string
+
+  constructor(analysisId: string, message?: string) {
+    super(
+      message ||
+        'The analysis was requested, but network confirmation could not be verified. Background processing may still be running. You can monitor this analysis or check your history.',
+    )
+    this.name = 'AmbiguousTriggerError'
+    this.analysisId = analysisId
+  }
+}
+
+export function isAmbiguousTriggerError(error: unknown): error is AmbiguousTriggerError {
+  return (
+    error instanceof AmbiguousTriggerError ||
+    (error instanceof Error && error.name === 'AmbiguousTriggerError')
+  )
+}
+
+export class DatabaseTableNotFoundError extends Error {
+  readonly code = 'TABLE_NOT_FOUND'
+  readonly tableId?: string
+
+  constructor(tableId?: string, message?: string) {
+    const defaultMsg = tableId
+      ? `A required database table (${tableId}) was not found in Appwrite. Verify your table configuration in the Appwrite Console.`
+      : 'A required Appwrite table was not found. Verify your table configuration in the Appwrite Console.'
+    super(message || defaultMsg)
+    this.name = 'DatabaseTableNotFoundError'
+    this.tableId = tableId
+  }
+}
+
+export function isDatabaseTableNotFoundError(error: unknown): error is DatabaseTableNotFoundError {
+  return (
+    error instanceof DatabaseTableNotFoundError ||
+    (error instanceof Error && error.name === 'DatabaseTableNotFoundError')
+  )
+}
+
 export const FUNCTION_ERROR_MESSAGES: Record<string, string> = {
   MISSING_RESUME_ID: 'Please select a CV before running an analysis.',
   MISSING_JOB_ID: 'Please select a job before running an analysis.',
@@ -81,6 +123,10 @@ export const FUNCTION_ERROR_MESSAGES: Record<string, string> = {
     'The analysis output could not be validated. Please retry running the analysis.',
   GEMINI_TIMEOUT: 'The AI analysis timed out. Please try again in a few moments.',
   GEMINI_ERROR: 'The AI analysis service is temporarily unavailable. Please try again.',
+  ANALYSIS_NOT_FOUND: 'The analysis record was not found or you do not have permission to access it.',
+  EXECUTION_TRIGGER_FAILED: 'Could not queue the analysis execution. Please check your connection and try again.',
+  TRIGGER_AMBIGUOUS:
+    'The analysis was requested, but network confirmation could not be verified. Background processing may still be running. You can monitor this analysis or check your history.',
   UNAUTHORIZED: 'Your session has expired. Please sign in again.',
   INTERNAL_ERROR: 'An unexpected error occurred during CV analysis. Please try again.',
 }
@@ -113,6 +159,12 @@ export function isFileNotFoundError(error: unknown): boolean {
   return error instanceof AppwriteException && error.type === 'storage_file_not_found'
 }
 
+const TABLE_NOT_FOUND_TYPES = new Set(['table_not_found', 'collection_not_found'])
+
+export function isTableNotFoundError(error: unknown): boolean {
+  return error instanceof AppwriteException && TABLE_NOT_FOUND_TYPES.has(error.type)
+}
+
 const friendlyMessagesByType: Record<string, string> = {
   row_not_found: 'That record could not be found. It may have been deleted.',
   document_not_found: 'That record could not be found. It may have been deleted.',
@@ -121,13 +173,13 @@ const friendlyMessagesByType: Record<string, string> = {
   row_invalid: 'Some of the submitted details are not valid. Check the form and try again.',
   document_invalid: 'Some of the submitted details are not valid. Check the form and try again.',
   database_not_found:
-    'The configured Appwrite database was not found. Review the Phase 3 setup guide.',
+    'The configured Appwrite database was not found. Please verify your Appwrite database configuration.',
   table_not_found:
-    'A required Appwrite table was not found. Create the Phase 3 tables before using this page.',
+    'A required Appwrite table was not found. Please verify your table configuration in Appwrite Console.',
   collection_not_found:
-    'A required Appwrite table was not found. Create the Phase 3 tables before using this page.',
+    'A required Appwrite table or collection was not found. Please verify your table configuration in Appwrite Console.',
   storage_bucket_not_found:
-    'The configured CV storage bucket was not found. Review the Phase 3 setup guide.',
+    'The configured CV storage bucket was not found. Please verify your Appwrite storage configuration.',
   storage_file_not_found: 'The private CV file was not found. It may already have been deleted.',
   storage_file_type_unsupported: 'Only PDF files are accepted.',
   storage_invalid_file_type: 'Only PDF files are accepted.',
@@ -155,7 +207,9 @@ export function getDataErrorMessage(error: unknown): string {
     error instanceof DataValidationError ||
     error instanceof ResumeUploadError ||
     error instanceof ResumeDeleteIncompleteError ||
-    error instanceof AnalysisTriggerError
+    error instanceof AnalysisTriggerError ||
+    error instanceof AmbiguousTriggerError ||
+    error instanceof DatabaseTableNotFoundError
   ) {
     return error.message
   }

@@ -27,6 +27,30 @@ import {
   filterEligibleResumes,
   resolvePreselectedResume,
 } from './resume-file.ts'
+import {
+  executeAsyncAnalysisTrigger,
+  type AsyncTriggerFunctionsClient,
+  type AsyncTriggerTablesClient,
+} from './analysis-trigger.ts'
+import {
+  AmbiguousTriggerError,
+  DataAuthorizationError,
+  DataNotFoundError,
+  DatabaseTableNotFoundError,
+  isDatabaseTableNotFoundError,
+  isTableNotFoundError,
+  getDataErrorMessage,
+} from './data-errors.ts'
+import { AppwriteException } from 'appwrite'
+import { fetchAnalysisDetails } from './analysis-details.ts'
+import { resolvePollingInterval } from './analysis-polling.ts'
+import type {
+  Analysis,
+  JobWithRequirements,
+  Recommendation,
+  RequirementMatch,
+  Resume,
+} from '../types/data.ts'
 
 test('pyRound implements banker’s rounding matching Python 3 round()', () => {
   // Round half to even
@@ -562,4 +586,559 @@ test('executeTransactionalAnalysisDeletion attempts rollback and rethrows when c
   assert.ok(commitCall)
   const rollbackCall = calls.find((c) => c.method === 'updateTransaction' && c.params?.rollback === true)
   assert.ok(rollbackCall)
+})
+
+test('executeAsyncAnalysisTrigger pre-creates analyses row and triggers function execution asynchronously', async () => {
+  const createRowCalls: any[] = []
+  const createExecutionCalls: any[] = []
+
+  const mockTables: AsyncTriggerTablesClient = {
+    async createRow(params) {
+      createRowCalls.push(params)
+      return { $id: params.rowId, ...params.data }
+    },
+    async updateRow() {
+      throw new Error('updateRow should not be called on success')
+    },
+  }
+
+  const mockFn: AsyncTriggerFunctionsClient = {
+    async createExecution(params) {
+      createExecutionCalls.push(params)
+      return { $id: 'exec-id-999', status: 'waiting' }
+    },
+  }
+
+  const resultAnalysisId = await executeAsyncAnalysisTrigger(
+    'user-123',
+    'resume-456',
+    'job-789',
+    {
+      tables: mockTables,
+      fn: mockFn,
+      functionId: 'fn-analyze-cv',
+      databaseId: 'db-test',
+      generateId: () => 'analysis-custom-id',
+    },
+  )
+
+  // Separates Appwrite execution ID from returned analysis ID
+  assert.equal(resultAnalysisId, 'analysis-custom-id')
+
+  // Verifies pre-creation of analyses row
+  assert.equal(createRowCalls.length, 1)
+  assert.deepEqual(createRowCalls[0], {
+    databaseId: 'db-test',
+    tableId: 'analyses',
+    rowId: 'analysis-custom-id',
+    data: {
+      user_id: 'user-123',
+      resume_id: 'resume-456',
+      job_id: 'job-789',
+      status: 'processing',
+      scoring_version: '1.0',
+    },
+    permissions: [
+      'read("user:user-123")',
+      'update("user:user-123")',
+      'delete("user:user-123")',
+    ],
+  })
+
+  // Verifies asynchronous function execution call
+  assert.equal(createExecutionCalls.length, 1)
+  assert.equal(createExecutionCalls[0].functionId, 'fn-analyze-cv')
+  assert.equal(createExecutionCalls[0].async, true)
+  assert.equal(createExecutionCalls[0].xpath, '/')
+  assert.equal(createExecutionCalls[0].method, 'POST')
+  assert.deepEqual(
+    JSON.parse(createExecutionCalls[0].body),
+    {
+      analysisId: 'analysis-custom-id',
+      resumeId: 'resume-456',
+      jobId: 'job-789',
+    },
+  )
+})
+
+test('executeAsyncAnalysisTrigger marks row failed and throws AnalysisTriggerError when execution status is failed', async () => {
+  const updateRowCalls: any[] = []
+
+  const mockTables: AsyncTriggerTablesClient = {
+    async createRow(params) {
+      return { $id: params.rowId, ...params.data }
+    },
+    async updateRow(params) {
+      updateRowCalls.push(params)
+      return { $id: params.rowId, ...params.data }
+    },
+  }
+
+  const mockFn: AsyncTriggerFunctionsClient = {
+    async createExecution() {
+      return { $id: 'exec-failed', status: 'failed', errors: 'Appwrite queue capacity exceeded' }
+    },
+  }
+
+  await assert.rejects(
+    () =>
+      executeAsyncAnalysisTrigger('user-123', 'resume-456', 'job-789', {
+        tables: mockTables,
+        fn: mockFn,
+        functionId: 'fn-analyze-cv',
+        databaseId: 'db-test',
+        generateId: () => 'analysis-fail-id',
+      }),
+    (err: any) => {
+      assert.ok(err instanceof AnalysisTriggerError)
+      assert.equal(err.code, 'EXECUTION_TRIGGER_FAILED')
+      return true
+    },
+  )
+
+  assert.equal(updateRowCalls.length, 1)
+  assert.equal(updateRowCalls[0].databaseId, 'db-test')
+  assert.equal(updateRowCalls[0].tableId, 'analyses')
+  assert.equal(updateRowCalls[0].rowId, 'analysis-fail-id')
+  assert.equal(updateRowCalls[0].data.status, 'failed')
+  assert.equal(updateRowCalls[0].data.error_code, 'EXECUTION_TRIGGER_FAILED')
+})
+
+test('executeAsyncAnalysisTrigger marks row failed when Appwrite definitively rejects execution (HTTP 4xx)', async () => {
+  const updateRowCalls: any[] = []
+
+  const mockTables: AsyncTriggerTablesClient = {
+    async createRow(params) {
+      return { $id: params.rowId, ...params.data }
+    },
+    async updateRow(params) {
+      updateRowCalls.push(params)
+      return { $id: params.rowId, ...params.data }
+    },
+  }
+
+  const mockFn: AsyncTriggerFunctionsClient = {
+    async createExecution() {
+      throw new AppwriteException('Function not found', 404, 'function_not_found')
+    },
+  }
+
+  await assert.rejects(
+    () =>
+      executeAsyncAnalysisTrigger('user-123', 'resume-456', 'job-789', {
+        tables: mockTables,
+        fn: mockFn,
+        functionId: 'fn-analyze-cv',
+        databaseId: 'db-test',
+        generateId: () => 'analysis-404-err',
+      }),
+    (err: any) => {
+      assert.ok(err instanceof AnalysisTriggerError)
+      assert.equal(err.code, 'EXECUTION_TRIGGER_FAILED')
+      return true
+    },
+  )
+
+  assert.equal(updateRowCalls.length, 1)
+  assert.equal(updateRowCalls[0].data.status, 'failed')
+  assert.equal(updateRowCalls[0].data.error_code, 'EXECUTION_TRIGGER_FAILED')
+})
+
+test('executeAsyncAnalysisTrigger preserves processing status and raises AmbiguousTriggerError on network timeout or lost response', async () => {
+  const updateRowCalls: any[] = []
+
+  const mockTables: AsyncTriggerTablesClient = {
+    async createRow(params) {
+      return { $id: params.rowId, ...params.data }
+    },
+    async updateRow(params) {
+      updateRowCalls.push(params)
+      return { $id: params.rowId, ...params.data }
+    },
+  }
+
+  const mockFn: AsyncTriggerFunctionsClient = {
+    async createExecution() {
+      throw new TypeError('Failed to fetch')
+    },
+  }
+
+  await assert.rejects(
+    () =>
+      executeAsyncAnalysisTrigger('user-123', 'resume-456', 'job-789', {
+        tables: mockTables,
+        fn: mockFn,
+        functionId: 'fn-analyze-cv',
+        databaseId: 'db-test',
+        generateId: () => 'analysis-network-err',
+      }),
+    (err: any) => {
+      assert.ok(err instanceof AmbiguousTriggerError)
+      assert.equal(err.code, 'TRIGGER_AMBIGUOUS')
+      assert.equal(err.analysisId, 'analysis-network-err')
+      return true
+    },
+  )
+
+  // Must NOT mark row as failed when acceptance is unknown
+  assert.equal(updateRowCalls.length, 0)
+})
+
+test('executeAsyncAnalysisTrigger preserves processing status and raises AmbiguousTriggerError on HTTP 504 gateway timeout', async () => {
+  const updateRowCalls: any[] = []
+
+  const mockTables: AsyncTriggerTablesClient = {
+    async createRow(params) {
+      return { $id: params.rowId, ...params.data }
+    },
+    async updateRow(params) {
+      updateRowCalls.push(params)
+      return { $id: params.rowId, ...params.data }
+    },
+  }
+
+  const mockFn: AsyncTriggerFunctionsClient = {
+    async createExecution() {
+      throw new AppwriteException('Gateway Timeout', 504, 'gateway_timeout')
+    },
+  }
+
+  await assert.rejects(
+    () =>
+      executeAsyncAnalysisTrigger('user-123', 'resume-456', 'job-789', {
+        tables: mockTables,
+        fn: mockFn,
+        functionId: 'fn-analyze-cv',
+        databaseId: 'db-test',
+        generateId: () => 'analysis-504-err',
+      }),
+    (err: any) => {
+      assert.ok(err instanceof AmbiguousTriggerError)
+      assert.equal(err.code, 'TRIGGER_AMBIGUOUS')
+      assert.equal(err.analysisId, 'analysis-504-err')
+      return true
+    },
+  )
+
+  // Must NOT mark row as failed when acceptance is unknown
+  assert.equal(updateRowCalls.length, 0)
+})
+
+test('executeAsyncAnalysisTrigger validates user, resume, and job parameters', async () => {
+  const dummyOptions = {
+    tables: {} as any,
+    fn: {} as any,
+    functionId: 'fn-1',
+    databaseId: 'db-1',
+  }
+
+  await assert.rejects(
+    () => executeAsyncAnalysisTrigger('', 'res-1', 'job-1', dummyOptions),
+    (err: any) => err instanceof DataAuthorizationError,
+  )
+
+  await assert.rejects(
+    () => executeAsyncAnalysisTrigger('user-1', '', 'job-1', dummyOptions),
+    (err: any) => err instanceof AnalysisTriggerError && err.code === 'MISSING_RESUME_ID',
+  )
+
+  await assert.rejects(
+    () => executeAsyncAnalysisTrigger('user-1', 'res-1', '  ', dummyOptions),
+    (err: any) => err instanceof AnalysisTriggerError && err.code === 'MISSING_JOB_ID',
+  )
+})
+
+test('fetchAnalysisDetails short-circuits on status processing without querying child tables or job/resume', async () => {
+  const mockAnalysis: Analysis = {
+    id: 'analysis-proc-1',
+    userId: 'user-1',
+    resumeId: 'res-1',
+    jobId: 'job-1',
+    status: 'processing',
+    scoringVersion: '1.0',
+    compatibilityScore: null,
+    atsScore: null,
+    requirementCoverage: null,
+    modelId: null,
+    errorCode: null,
+    completedAt: null,
+    createdAt: '2026-11-22T20:00:00.000Z',
+    updatedAt: '2026-11-22T20:00:00.000Z',
+  }
+
+  let childMatchesCalled = 0
+  let childRecsCalled = 0
+  let jobCalled = 0
+  let resumeCalled = 0
+
+  const details = await fetchAnalysisDetails('user-1', 'analysis-proc-1', {
+    getAnalysisFn: async () => mockAnalysis,
+    getJobFn: async () => {
+      jobCalled++
+      return {} as JobWithRequirements
+    },
+    getResumeFn: async () => {
+      resumeCalled++
+      return {} as Resume
+    },
+    getRequirementMatchesFn: async () => {
+      childMatchesCalled++
+      return []
+    },
+    getRecommendationsFn: async () => {
+      childRecsCalled++
+      return []
+    },
+  })
+
+  assert.equal(details.analysis.id, 'analysis-proc-1')
+  assert.equal(details.analysis.status, 'processing')
+  assert.equal(details.job, null)
+  assert.equal(details.resume, null)
+  assert.deepEqual(details.matches, [])
+  assert.deepEqual(details.recommendations, [])
+
+  // Assert ZERO calls were made to child tables or job/resume
+  assert.equal(childMatchesCalled, 0)
+  assert.equal(childRecsCalled, 0)
+  assert.equal(jobCalled, 0)
+  assert.equal(resumeCalled, 0)
+})
+
+test('fetchAnalysisDetails short-circuits on status failed without querying child tables', async () => {
+  const mockAnalysis: Analysis = {
+    id: 'analysis-fail-1',
+    userId: 'user-1',
+    resumeId: 'res-1',
+    jobId: 'job-1',
+    status: 'failed',
+    scoringVersion: '1.0',
+    compatibilityScore: null,
+    atsScore: null,
+    requirementCoverage: null,
+    modelId: null,
+    errorCode: 'EXECUTION_TRIGGER_FAILED',
+    completedAt: '2026-11-22T20:01:00.000Z',
+    createdAt: '2026-11-22T20:00:00.000Z',
+    updatedAt: '2026-11-22T20:01:00.000Z',
+  }
+
+  let childMatchesCalled = 0
+  let childRecsCalled = 0
+
+  const details = await fetchAnalysisDetails('user-1', 'analysis-fail-1', {
+    getAnalysisFn: async () => mockAnalysis,
+    getJobFn: async () => ({} as JobWithRequirements),
+    getResumeFn: async () => ({} as Resume),
+    getRequirementMatchesFn: async () => {
+      childMatchesCalled++
+      return []
+    },
+    getRecommendationsFn: async () => {
+      childRecsCalled++
+      return []
+    },
+  })
+
+  assert.equal(details.analysis.status, 'failed')
+  assert.equal(details.job, null)
+  assert.equal(details.resume, null)
+  assert.deepEqual(details.matches, [])
+  assert.deepEqual(details.recommendations, [])
+  assert.equal(childMatchesCalled, 0)
+  assert.equal(childRecsCalled, 0)
+})
+
+test('fetchAnalysisDetails fetches full result data when status is completed', async () => {
+  const mockAnalysis: Analysis = {
+    id: 'analysis-done-1',
+    userId: 'user-1',
+    resumeId: 'res-1',
+    jobId: 'job-1',
+    status: 'completed',
+    scoringVersion: '1.0',
+    compatibilityScore: 88,
+    atsScore: 92,
+    requirementCoverage: 0.9,
+    modelId: 'gemini-3.8-flash',
+    errorCode: null,
+    completedAt: '2026-11-22T20:02:00.000Z',
+    createdAt: '2026-11-22T20:00:00.000Z',
+    updatedAt: '2026-11-22T20:02:00.000Z',
+  }
+
+  const mockJob: JobWithRequirements = {
+    id: 'job-1',
+    userId: 'user-1',
+    title: 'Senior Developer',
+    companyName: 'Acme',
+    description: 'Dev work',
+    responsibilities: 'Build stuff',
+    createdAt: '2026-11-22T20:00:00.000Z',
+    updatedAt: '2026-11-22T20:00:00.000Z',
+    requirements: [],
+  }
+
+  const mockResume: Resume = {
+    id: 'res-1',
+    userId: 'user-1',
+    originalFilename: 'my-cv.pdf',
+    storageFileId: 'file-1',
+    fileSize: 1024,
+    mimeType: 'application/pdf',
+    pageCount: 2,
+    extractionStatus: 'completed',
+    createdAt: '2026-11-22T20:00:00.000Z',
+    updatedAt: '2026-11-22T20:00:00.000Z',
+  }
+
+  const mockMatches: RequirementMatch[] = [
+    {
+      id: 'match-1',
+      analysisId: 'analysis-done-1',
+      requirementId: 'req-1',
+      status: 'matched',
+      matchScore: 1.0,
+      evidence: '5 years React',
+      sourceSection: 'Experience',
+      explanation: 'Matched perfectly',
+      sourcePage: 1,
+      createdAt: '2026-11-22T20:02:00.000Z',
+    },
+  ]
+
+  const mockRecs: Recommendation[] = [
+    {
+      id: 'rec-1',
+      analysisId: 'analysis-done-1',
+      category: 'skills',
+      priority: 'high',
+      title: 'Highlight TypeScript',
+      description: 'Add more TS details',
+      suggestedAction: 'List TS version',
+      createdAt: '2026-11-22T20:02:00.000Z',
+    },
+  ]
+
+  let jobCalls = 0
+  let resumeCalls = 0
+  let matchCalls = 0
+  let recCalls = 0
+
+  const details = await fetchAnalysisDetails('user-1', 'analysis-done-1', {
+    getAnalysisFn: async () => mockAnalysis,
+    getJobFn: async () => {
+      jobCalls++
+      return mockJob
+    },
+    getResumeFn: async () => {
+      resumeCalls++
+      return mockResume
+    },
+    getRequirementMatchesFn: async () => {
+      matchCalls++
+      return mockMatches
+    },
+    getRecommendationsFn: async () => {
+      recCalls++
+      return mockRecs
+    },
+  })
+
+  assert.equal(details.analysis.status, 'completed')
+  assert.equal(details.job?.id, 'job-1')
+  assert.equal(details.resume?.id, 'res-1')
+  assert.equal(details.matches.length, 1)
+  assert.equal(details.recommendations.length, 1)
+  assert.equal(jobCalls, 1)
+  assert.equal(resumeCalls, 1)
+  assert.equal(matchCalls, 1)
+  assert.equal(recCalls, 1)
+})
+
+test('resolvePollingInterval controls polling frequency and termination safely', () => {
+  // Polling continues at 3000ms while processing
+  assert.equal(resolvePollingInterval('processing'), 3000)
+
+  // Polling stops immediately upon confirmed completed
+  assert.equal(resolvePollingInterval('completed'), false)
+
+  // Polling stops immediately upon confirmed failed
+  assert.equal(resolvePollingInterval('failed'), false)
+
+  // Polling does not run on unknown/missing status
+  assert.equal(resolvePollingInterval(undefined), false)
+  assert.equal(resolvePollingInterval('unknown_state'), false)
+})
+
+test('isTableNotFoundError identifies table_not_found and collection_not_found accurately', () => {
+  const tableErr = new AppwriteException('Table not found', 404, 'table_not_found')
+  const collectionErr = new AppwriteException('Collection not found', 404, 'collection_not_found')
+  const rowErr = new AppwriteException('Row not found', 404, 'row_not_found')
+  const docErr = new AppwriteException('Doc not found', 404, 'document_not_found')
+  const authErr = new AppwriteException('Forbidden', 403, 'general_access_forbidden')
+
+  assert.equal(isTableNotFoundError(tableErr), true)
+  assert.equal(isTableNotFoundError(collectionErr), true)
+  assert.equal(isTableNotFoundError(rowErr), false)
+  assert.equal(isTableNotFoundError(docErr), false)
+  assert.equal(isTableNotFoundError(authErr), false)
+  assert.equal(isTableNotFoundError(new Error('general error')), false)
+})
+
+test('DatabaseTableNotFoundError distinguishes missing table from missing row and exposes safe diagnostics', () => {
+  const errWithId = new DatabaseTableNotFoundError('requirement_matches')
+  assert.equal(errWithId.tableId, 'requirement_matches')
+  assert.equal(errWithId.name, 'DatabaseTableNotFoundError')
+  assert.equal(isDatabaseTableNotFoundError(errWithId), true)
+  assert.match(errWithId.message, /requirement_matches/)
+  assert.match(errWithId.message, /Appwrite Console/)
+
+  // Does not expose secrets or tokens
+  assert.doesNotMatch(errWithId.message, /key|token|jwt|secret/i)
+
+  const errWithoutId = new DatabaseTableNotFoundError()
+  assert.equal(isDatabaseTableNotFoundError(errWithoutId), true)
+  assert.match(errWithoutId.message, /Appwrite Console/)
+})
+
+test('getDataErrorMessage distinguishes missing row from missing table and eliminates Phase 3 misdirection', () => {
+  // 1. Missing row returns document not found message
+  const rowNotFound = new DataNotFoundError('The requested CV analysis could not be found or may have been deleted.')
+  assert.equal(
+    getDataErrorMessage(rowNotFound),
+    'The requested CV analysis could not be found or may have been deleted.',
+  )
+
+  // 2. DatabaseTableNotFoundError returns safe diagnostic identifying the missing table
+  const tableMissing = new DatabaseTableNotFoundError('analyses')
+  const tableMsg = getDataErrorMessage(tableMissing)
+  assert.match(tableMsg, /analyses/)
+  assert.match(tableMsg, /Appwrite Console/)
+  assert.doesNotMatch(tableMsg, /Phase 3/i)
+
+  // 3. Raw Appwrite table_not_found returns accurate console guidance without Phase 3 misdirection
+  const rawTableErr = new AppwriteException('Table with requested ID not found', 404, 'table_not_found')
+  const rawTableMsg = getDataErrorMessage(rawTableErr)
+  assert.equal(
+    rawTableMsg,
+    'A required Appwrite table was not found. Please verify your table configuration in Appwrite Console.',
+  )
+  assert.doesNotMatch(rawTableMsg, /Phase 3/i)
+
+  // 4. Raw Appwrite collection_not_found
+  const rawColErr = new AppwriteException('Collection not found', 404, 'collection_not_found')
+  const rawColMsg = getDataErrorMessage(rawColErr)
+  assert.equal(
+    rawColMsg,
+    'A required Appwrite table or collection was not found. Please verify your table configuration in Appwrite Console.',
+  )
+  assert.doesNotMatch(rawColMsg, /Phase 3/i)
+
+  // 5. Database not found
+  const rawDbErr = new AppwriteException('Database not found', 404, 'database_not_found')
+  assert.equal(
+    getDataErrorMessage(rawDbErr),
+    'The configured Appwrite database was not found. Please verify your Appwrite database configuration.',
+  )
 })

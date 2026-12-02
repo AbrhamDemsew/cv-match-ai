@@ -26,6 +26,16 @@ class AnalysisRequest(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+    analysis_id: Annotated[
+        str | None,
+        Field(
+            default=None,
+            alias="analysisId",
+            min_length=1,
+            max_length=36,
+            description="Pre-created Appwrite analyses row ID",
+        ),
+    ] = None
     resume_id: Annotated[
         str,
         Field(

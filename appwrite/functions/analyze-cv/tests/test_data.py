@@ -8,6 +8,7 @@ from appwrite.models.document import Document
 from appwrite.models.document_list import DocumentList
 from src.data import (
     download_resume_pdf,
+    get_analysis,
     get_job,
     get_job_requirements,
     get_resume,
@@ -19,6 +20,7 @@ from src.data import (
 )
 from src.exceptions import (
     AccessDeniedError,
+    AnalysisNotFoundError,
     JobNotFoundError,
     ResumeNotFoundError,
 )
@@ -39,7 +41,7 @@ def test_normalize_document_sdk_model() -> None:
         "$databaseId": "default",
         "$createdAt": "2026-01-01",
         "$updatedAt": "2026-01-01",
-        "$permissions": ["read(\"any\")"],
+        "$permissions": ['read("any")'],
         "user_id": "usr_abc",
         "storage_file_id": "file_xyz",
         "original_filename": "cv.pdf",
@@ -123,7 +125,9 @@ def test_get_resume_with_sdk_document_model_success(mock_db_cls: MagicMock) -> N
 
 
 @patch("src.data.Databases")
-def test_get_resume_with_sdk_document_model_ownership_mismatch(mock_db_cls: MagicMock) -> None:
+def test_get_resume_with_sdk_document_model_ownership_mismatch(
+    mock_db_cls: MagicMock,
+) -> None:
     mock_db = MagicMock()
     mock_db.get_document.return_value = Document.with_data(
         {
@@ -161,7 +165,9 @@ def test_get_job_with_sdk_document_model_success(mock_db_cls: MagicMock) -> None
 
 
 @patch("src.data.Databases")
-def test_get_job_with_sdk_document_model_ownership_mismatch(mock_db_cls: MagicMock) -> None:
+def test_get_job_with_sdk_document_model_ownership_mismatch(
+    mock_db_cls: MagicMock,
+) -> None:
     mock_db = MagicMock()
     mock_db.get_document.return_value = Document.with_data(
         {
@@ -179,7 +185,9 @@ def test_get_job_with_sdk_document_model_ownership_mismatch(mock_db_cls: MagicMo
 
 
 @patch("src.data.Databases")
-def test_get_job_requirements_with_sdk_document_list_success(mock_db_cls: MagicMock) -> None:
+def test_get_job_requirements_with_sdk_document_list_success(
+    mock_db_cls: MagicMock,
+) -> None:
     mock_db = MagicMock()
     mock_db.list_documents.return_value = DocumentList.with_data(
         {
@@ -334,3 +342,85 @@ def test_update_resume_extraction_status(mock_db_cls: MagicMock) -> None:
     mock_client = MagicMock()
     update_resume_extraction_status(mock_client, "cvmatch", "res_1", 2, "completed")
     mock_db.update_document.assert_called_once()
+
+
+@patch("src.data.Databases")
+def test_get_analysis_success(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = {
+        "$id": "analysis_1",
+        "user_id": "user_123",
+        "resume_id": "res_1",
+        "job_id": "job_1",
+        "status": "processing",
+    }
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    doc = get_analysis(mock_client, "cvmatch", "analysis_1", "user_123")
+    assert doc["$id"] == "analysis_1"
+    assert doc["status"] == "processing"
+    assert doc["resume_id"] == "res_1"
+
+
+@patch("src.data.Databases")
+def test_get_analysis_with_sdk_document_model_success(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = Document.with_data(
+        {
+            "$id": "analysis_model_1",
+            "$collectionId": "analyses",
+            "user_id": "user_123",
+            "resume_id": "res_1",
+            "job_id": "job_1",
+            "status": "processing",
+        }
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    doc = get_analysis(mock_client, "cvmatch", "analysis_model_1", "user_123")
+    assert doc["$id"] == "analysis_model_1"
+    assert doc["user_id"] == "user_123"
+    assert doc["status"] == "processing"
+
+
+@patch("src.data.Databases")
+def test_get_analysis_not_found(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.side_effect = AppwriteException(
+        "Not found", 404, "document_not_found"
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    with pytest.raises(AnalysisNotFoundError):
+        get_analysis(mock_client, "cvmatch", "analysis_1", "user_123")
+
+
+@patch("src.data.Databases")
+def test_get_analysis_access_denied(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.side_effect = AppwriteException(
+        "Forbidden", 403, "general_access_forbidden"
+    )
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    with pytest.raises(AccessDeniedError):
+        get_analysis(mock_client, "cvmatch", "analysis_1", "user_123")
+
+
+@patch("src.data.Databases")
+def test_get_analysis_ownership_mismatch(mock_db_cls: MagicMock) -> None:
+    mock_db = MagicMock()
+    mock_db.get_document.return_value = {
+        "$id": "analysis_1",
+        "user_id": "other_attacker",
+        "status": "processing",
+    }
+    mock_db_cls.return_value = mock_db
+
+    mock_client = MagicMock()
+    with pytest.raises(AccessDeniedError):
+        get_analysis(mock_client, "cvmatch", "analysis_1", "user_123")

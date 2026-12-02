@@ -35,6 +35,7 @@ from src.auth import extract_caller_identity, verify_caller_identity
 from src.config import Config, load_config
 from src.data import (
     download_resume_pdf,
+    get_analysis,
     get_job,
     get_job_requirements,
     get_resume,
@@ -43,6 +44,7 @@ from src.data import (
     update_resume_extraction_status,
 )
 from src.exceptions import (
+    AccessDeniedError,
     AnalysisFunctionError,
     InvalidFileError,
     PdfTextNotFoundError,
@@ -104,6 +106,9 @@ def main(context: Any) -> Any:
                 400,
             )
 
+        if analysis_request.analysis_id:
+            analysis_id = analysis_request.analysis_id
+
         # 2. Extract and preliminary-check execution headers
         headers = getattr(context.req, "headers", {}) or {}
         preliminary_identity = extract_caller_identity(headers)
@@ -127,7 +132,62 @@ def main(context: Any) -> Any:
         identity = verify_caller_identity(headers, user_client)
         caller_user_id = identity.user_id
 
-        # 5. Fetch and ownership-verify resume metadata
+        # 5. If pre-created analysisId was supplied, verify ownership & linkage and check duplicate status
+        if analysis_request.analysis_id:
+            analysis_doc = get_analysis(
+                user_client,
+                config.database_id,
+                analysis_request.analysis_id,
+                identity.user_id,
+            )
+
+            # Confirm the analysis row references the supplied resume and job
+            doc_resume_id = analysis_doc.get("resume_id")
+            doc_job_id = analysis_doc.get("job_id")
+            if (
+                doc_resume_id != analysis_request.resume_id
+                or doc_job_id != analysis_request.job_id
+            ):
+                logger.warning(
+                    "Analysis row parameter mismatch: references resume %s / job %s, requested %s / %s",
+                    doc_resume_id,
+                    doc_job_id,
+                    analysis_request.resume_id,
+                    analysis_request.job_id,
+                )
+                raise AccessDeniedError(
+                    "Analysis record parameters do not match requested resume or job."
+                )
+
+            # Duplicate execution protection: reject re-processing if already completed or failed
+            current_status = analysis_doc.get("status")
+            if current_status == "completed":
+                logger.info(
+                    "Analysis %s is already completed. Skipping repeated execution.",
+                    analysis_id,
+                )
+                return context.res.json(
+                    {
+                        "analysisId": analysis_id,
+                        "status": "completed",
+                    },
+                    200,
+                )
+            if current_status == "failed":
+                logger.info(
+                    "Analysis %s has already failed. Skipping repeated execution.",
+                    analysis_id,
+                )
+                return context.res.json(
+                    {
+                        "analysisId": analysis_id,
+                        "status": "failed",
+                        "error": analysis_doc.get("error_code") or "INTERNAL_ERROR",
+                    },
+                    200,
+                )
+
+        # 6. Fetch and ownership-verify resume metadata
         resume_doc = get_resume(
             user_client,
             config.database_id,
@@ -187,18 +247,54 @@ def main(context: Any) -> Any:
                 extraction.error_message or "Failed to extract text from PDF document."
             )
 
-        # 10. Create initial analyses row with 'processing' status
-        analysis_id = create_analysis_record(
-            server_client,
-            config.database_id,
-            identity.user_id,
-            analysis_request.resume_id,
-            analysis_request.job_id,
-            config.scoring_version,
-        )
+        # 10. Create initial analyses row only if not already pre-created
+        if not analysis_id:
+            analysis_id = create_analysis_record(
+                server_client,
+                config.database_id,
+                identity.user_id,
+                analysis_request.resume_id,
+                analysis_request.job_id,
+                config.scoring_version,
+            )
 
-        # 11. Run structured AI analysis with Gemini
-        ai_output = analyze_cv_with_gemini(
+        # 11. Concurrency Check: Pre-AI status verification to avoid duplicate Gemini invocation
+        if analysis_request.analysis_id:
+            pre_ai_doc = get_analysis(
+                user_client,
+                config.database_id,
+                analysis_id,
+                identity.user_id,
+            )
+            pre_ai_status = pre_ai_doc.get("status")
+            if pre_ai_status == "completed":
+                logger.info(
+                    "Analysis %s was completed concurrently prior to AI invocation. Skipping Gemini.",
+                    analysis_id,
+                )
+                return context.res.json(
+                    {
+                        "analysisId": analysis_id,
+                        "status": "completed",
+                    },
+                    200,
+                )
+            if pre_ai_status == "failed":
+                logger.info(
+                    "Analysis %s was marked failed concurrently prior to AI invocation. Skipping Gemini.",
+                    analysis_id,
+                )
+                return context.res.json(
+                    {
+                        "analysisId": analysis_id,
+                        "status": "failed",
+                        "error": pre_ai_doc.get("error_code") or "INTERNAL_ERROR",
+                    },
+                    200,
+                )
+
+        # 12. Run structured AI analysis with Gemini
+        gemini_result = analyze_cv_with_gemini(
             cv_text=extraction.full_text,
             job_title=job_title,
             job_description=job_description,
@@ -206,14 +302,20 @@ def main(context: Any) -> Any:
             requirements=requirements,
             api_key=config.gemini_api_key,
             model_id=config.gemini_model,
+            fallback_models=config.fallback_models,
         )
+        if isinstance(gemini_result, tuple):
+            ai_output, used_model_id = gemini_result
+        else:
+            ai_output = gemini_result
+            used_model_id = config.gemini_model
 
-        # 12. Build requirement metadata map for deterministic scoring
+        # 13. Build requirement metadata map for deterministic scoring
         requirements_meta = {
             str(req.get("$id", req.get("id", ""))): req for req in requirements
         }
 
-        # 13. Calculate deterministic scores in Python
+        # 14. Calculate deterministic scores in Python
         breakdown = calculate_scoring_breakdown(
             requirement_matches=ai_output.requirement_matches,
             requirements_meta=requirements_meta,
@@ -224,7 +326,42 @@ def main(context: Any) -> Any:
             scoring_version=config.scoring_version,
         )
 
-        # 14. Persist matches and recommendations
+        # 15. Concurrency Check: Pre-persistence verification to suppress duplicate child records
+        if analysis_request.analysis_id:
+            pre_persist_doc = get_analysis(
+                user_client,
+                config.database_id,
+                analysis_id,
+                identity.user_id,
+            )
+            pre_persist_status = pre_persist_doc.get("status")
+            if pre_persist_status == "completed":
+                logger.info(
+                    "Analysis %s was completed concurrently during AI processing. Suppressing duplicate persistence.",
+                    analysis_id,
+                )
+                return context.res.json(
+                    {
+                        "analysisId": analysis_id,
+                        "status": "completed",
+                    },
+                    200,
+                )
+            if pre_persist_status == "failed":
+                logger.info(
+                    "Analysis %s was marked failed concurrently during AI processing. Suppressing completed update.",
+                    analysis_id,
+                )
+                return context.res.json(
+                    {
+                        "analysisId": analysis_id,
+                        "status": "failed",
+                        "error": pre_persist_doc.get("error_code") or "INTERNAL_ERROR",
+                    },
+                    200,
+                )
+
+        # 16. Persist matches and recommendations
         save_requirement_matches(
             server_client,
             config.database_id,
@@ -241,17 +378,17 @@ def main(context: Any) -> Any:
             ai_output.recommendations,
         )
 
-        # 15. Update analyses record to 'completed'
+        # 17. Update analyses record to 'completed'
         update_analysis_completed(
             server_client,
             config.database_id,
             analysis_id,
             identity.user_id,
             breakdown,
-            config.gemini_model,
+            used_model_id,
         )
 
-        # 16. Update resume metadata (page count and status)
+        # 18. Update resume metadata (page count and status)
         update_resume_extraction_status(
             server_client,
             config.database_id,
@@ -260,7 +397,7 @@ def main(context: Any) -> Any:
             "completed",
         )
 
-        # 17. Return clean success response
+        # 19. Return clean success response
         return context.res.json(
             {
                 "analysisId": analysis_id,

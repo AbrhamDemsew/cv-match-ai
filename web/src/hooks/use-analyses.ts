@@ -42,6 +42,9 @@ export function useAnalyses() {
   }
 }
 
+import { resolvePollingInterval } from '../lib/analysis-polling'
+export { resolvePollingInterval }
+
 export function useAnalysis(analysisId: string | undefined) {
   const { user } = useAuth()
   const userId = user?.id ?? 'signed-out'
@@ -56,15 +59,19 @@ export function useAnalysis(analysisId: string | undefined) {
       return getAnalysis(currentUser.id, analysisId)
     },
     enabled: Boolean(user && analysisId && environment.isDataConfigured),
-    refetchInterval: (query) => (query.state.data?.status === 'processing' ? 3000 : false),
-    retry: 1,
+    refetchInterval: (query) => resolvePollingInterval(query.state.data?.status),
+    retry: 2,
   })
+
+  // Transient background polling errors are masked when previously known processing data is available
+  const isError = Boolean(analysisQuery.error && !analysisQuery.data)
 
   return {
     analysis: analysisQuery.data ?? null,
     isLoading: analysisQuery.isLoading,
-    isError: analysisQuery.isError,
-    errorMessage: analysisQuery.isError ? getDataErrorMessage(analysisQuery.error) : null,
+    isError,
+    errorMessage: isError ? getDataErrorMessage(analysisQuery.error) : null,
+    error: analysisQuery.error,
     refetch: analysisQuery.refetch,
   }
 }
@@ -84,15 +91,19 @@ export function useAnalysisDetails(analysisId: string | undefined) {
     },
     enabled: Boolean(user && analysisId && environment.isDataConfigured),
     refetchInterval: (query) =>
-      query.state.data?.analysis.status === 'processing' ? 3000 : false,
-    retry: 1,
+      resolvePollingInterval(query.state.data?.analysis.status),
+    retry: 2,
   })
+
+  // Transient background polling errors are masked when previously known processing data is available
+  const isError = Boolean(detailsQuery.error && !detailsQuery.data)
 
   return {
     details: detailsQuery.data ?? null,
     isLoading: detailsQuery.isLoading,
-    isError: detailsQuery.isError,
-    errorMessage: detailsQuery.isError ? getDataErrorMessage(detailsQuery.error) : null,
+    isError,
+    errorMessage: isError ? getDataErrorMessage(detailsQuery.error) : null,
+    error: detailsQuery.error,
     refetch: detailsQuery.refetch,
   }
 }
@@ -118,6 +129,7 @@ export function useTriggerAnalysis() {
     isTriggering: mutation.isPending,
     isError: mutation.isError,
     errorMessage: mutation.isError ? getDataErrorMessage(mutation.error) : null,
+    error: mutation.error,
     reset: mutation.reset,
   }
 }

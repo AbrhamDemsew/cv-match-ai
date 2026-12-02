@@ -1,4 +1,4 @@
-import { ExecutionMethod, Functions, Query, TablesDB, type Models } from 'appwrite'
+import { Functions, Query, TablesDB, type Models } from 'appwrite'
 import { appwriteClient } from '../lib/appwrite'
 import { DATA_LIST_LIMIT, RECOMMENDATION_PRIORITY_ORDER } from '../lib/data-constants'
 import {
@@ -7,12 +7,13 @@ import {
   requireDatabaseId,
 } from '../lib/data-config'
 import {
-  AnalysisTriggerError,
   DataAuthorizationError,
   DataConfigurationError,
   DataNotFoundError,
   DataValidationError,
+  DatabaseTableNotFoundError,
   isRowNotFoundError,
+  isTableNotFoundError,
 } from '../lib/data-errors'
 import { assertRecordOwnership } from '../lib/data-security'
 import {
@@ -136,49 +137,53 @@ function parseRecommendationRow(
   }
 }
 
+import {
+  executeAsyncAnalysisTrigger,
+  isDefinitiveAppwriteRejection,
+  type AsyncTriggerFunctionsClient,
+  type AsyncTriggerTablesClient,
+  type TriggerAnalysisOptions,
+} from '../lib/analysis-trigger'
+import {
+  AmbiguousTriggerError,
+  isAmbiguousTriggerError,
+} from '../lib/data-errors'
+
+export {
+  executeAsyncAnalysisTrigger,
+  isDefinitiveAppwriteRejection,
+  AmbiguousTriggerError,
+  isAmbiguousTriggerError,
+  type AsyncTriggerFunctionsClient,
+  type AsyncTriggerTablesClient,
+  type TriggerAnalysisOptions,
+}
+
 /**
- * Trigger CV analysis by executing the analyze-cv Appwrite Function synchronously (async: false).
- * Parses responseBody to extract the created analysisId.
+ * Trigger CV analysis by pre-creating the analysis record with 'processing' status
+ * and queuing the analyze-cv Appwrite Function asynchronously (async: true).
+ *
+ * Enforces per-row owner permissions for the authenticated caller and separates
+ * the Appwrite Execution ID from the returned Analysis Row ID.
  */
 export async function triggerAnalysis(
-  _currentUserId: string,
+  currentUserId: string,
   resumeId: string,
   jobId: string,
+  options?: Partial<TriggerAnalysisOptions>,
 ): Promise<string> {
-  const fn = requireFunctions()
-  const functionId = requireAnalyzeFunctionId()
+  const tables = options?.tables ?? requireTablesDB()
+  const fn = options?.fn ?? requireFunctions()
+  const functionId = options?.functionId ?? requireAnalyzeFunctionId()
+  const databaseId = options?.databaseId ?? requireDatabaseId()
 
-  const execution = await fn.createExecution({
+  return executeAsyncAnalysisTrigger(currentUserId, resumeId, jobId, {
+    tables,
+    fn,
     functionId,
-    body: JSON.stringify({ resumeId, jobId }),
-    async: false,
-    xpath: '/',
-    method: ExecutionMethod.POST,
+    databaseId,
+    generateId: options?.generateId,
   })
-
-  let body: { analysisId?: string; error?: string; message?: string } = {}
-  try {
-    body = JSON.parse(execution.responseBody || '{}')
-  } catch {
-    // Non-JSON response
-  }
-
-  if (body.error) {
-    throw new AnalysisTriggerError(body.error, body.message)
-  }
-
-  if (execution.status === 'failed' || execution.responseStatusCode >= 400) {
-    throw new AnalysisTriggerError(
-      body.error || 'INTERNAL_ERROR',
-      body.message || execution.errors || undefined,
-    )
-  }
-
-  if (!body.analysisId) {
-    throw new AnalysisTriggerError('INTERNAL_ERROR', 'No analysis ID returned from function.')
-  }
-
-  return body.analysisId
 }
 
 /**
@@ -215,7 +220,10 @@ export async function getAnalysis(userId: string, analysisId: string): Promise<A
     return parseAnalysisRow(row, userId)
   } catch (error) {
     if (isRowNotFoundError(error)) {
-      throw new DataNotFoundError()
+      throw new DataNotFoundError('The requested CV analysis could not be found or may have been deleted.')
+    }
+    if (isTableNotFoundError(error)) {
+      throw new DatabaseTableNotFoundError(TABLE_IDS.analyses)
     }
     throw error
   }
@@ -232,16 +240,23 @@ export async function getRequirementMatches(
   await getAnalysis(userId, analysisId)
 
   const tables = requireTablesDB()
-  const result = await tables.listRows<RequirementMatchRow>({
-    databaseId: requireDatabaseId(),
-    tableId: TABLE_IDS.requirementMatches,
-    queries: [
-      Query.equal('analysis_id', analysisId),
-      Query.limit(DATA_LIST_LIMIT),
-    ],
-  })
+  try {
+    const result = await tables.listRows<RequirementMatchRow>({
+      databaseId: requireDatabaseId(),
+      tableId: TABLE_IDS.requirementMatches,
+      queries: [
+        Query.equal('analysis_id', analysisId),
+        Query.limit(DATA_LIST_LIMIT),
+      ],
+    })
 
-  return result.rows.map((row) => parseRequirementMatchRow(row, analysisId))
+    return result.rows.map((row) => parseRequirementMatchRow(row, analysisId))
+  } catch (error) {
+    if (isTableNotFoundError(error)) {
+      throw new DatabaseTableNotFoundError(TABLE_IDS.requirementMatches)
+    }
+    throw error
+  }
 }
 
 /**
@@ -255,47 +270,56 @@ export async function getRecommendations(
   await getAnalysis(userId, analysisId)
 
   const tables = requireTablesDB()
-  const result = await tables.listRows<RecommendationRow>({
-    databaseId: requireDatabaseId(),
-    tableId: TABLE_IDS.recommendations,
-    queries: [
-      Query.equal('analysis_id', analysisId),
-      Query.limit(DATA_LIST_LIMIT),
-    ],
-  })
+  try {
+    const result = await tables.listRows<RecommendationRow>({
+      databaseId: requireDatabaseId(),
+      tableId: TABLE_IDS.recommendations,
+      queries: [
+        Query.equal('analysis_id', analysisId),
+        Query.limit(DATA_LIST_LIMIT),
+      ],
+    })
 
-  const items = result.rows.map((row) => parseRecommendationRow(row, analysisId))
-  items.sort(
-    (a, b) =>
-      (RECOMMENDATION_PRIORITY_ORDER[a.priority] ?? 2) -
-      (RECOMMENDATION_PRIORITY_ORDER[b.priority] ?? 2),
-  )
-  return items
+    const items = result.rows.map((row) => parseRecommendationRow(row, analysisId))
+    items.sort(
+      (a, b) =>
+        (RECOMMENDATION_PRIORITY_ORDER[a.priority] ?? 2) -
+        (RECOMMENDATION_PRIORITY_ORDER[b.priority] ?? 2),
+    )
+    return items
+  } catch (error) {
+    if (isTableNotFoundError(error)) {
+      throw new DatabaseTableNotFoundError(TABLE_IDS.recommendations)
+    }
+    throw error
+  }
 }
+
+import {
+  fetchAnalysisDetails,
+  type FetchAnalysisDetailsOptions,
+} from '../lib/analysis-details'
+
+export type { FetchAnalysisDetailsOptions }
 
 /**
  * Fetch complete analysis details including analysis, job with requirements, resume, matches, and recommendations.
+ *
+ * Short-circuits when status is 'processing' or 'failed' to return empty child collections without querying
+ * requirement_matches or recommendations tables prematurely.
  */
 export async function getAnalysisDetails(
   userId: string,
   analysisId: string,
+  options?: Partial<FetchAnalysisDetailsOptions>,
 ): Promise<AnalysisDetails> {
-  const analysis = await getAnalysis(userId, analysisId)
-
-  const [job, resume, matches, recommendations] = await Promise.all([
-    getJobWithRequirements(userId, analysis.jobId),
-    getResume(userId, analysis.resumeId),
-    getRequirementMatches(userId, analysisId),
-    getRecommendations(userId, analysisId),
-  ])
-
-  return {
-    analysis,
-    job,
-    resume,
-    matches,
-    recommendations,
-  }
+  return fetchAnalysisDetails(userId, analysisId, {
+    getAnalysisFn: options?.getAnalysisFn ?? getAnalysis,
+    getJobFn: options?.getJobFn ?? getJobWithRequirements,
+    getResumeFn: options?.getResumeFn ?? getResume,
+    getRequirementMatchesFn: options?.getRequirementMatchesFn ?? getRequirementMatches,
+    getRecommendationsFn: options?.getRecommendationsFn ?? getRecommendations,
+  })
 }
 
 import {

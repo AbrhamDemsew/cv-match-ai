@@ -90,7 +90,9 @@ In **Functions → analyze-cv → Settings → Variables & Secrets**, add the fo
 | Variable Name | Value | Secret? | Description |
 |---|---|---|---|
 | `GEMINI_API_KEY` | Your Google AI Studio API key | **Yes** | Required: Gemini API key for analysis |
-| `GEMINI_MODEL` | `gemini-2.0-flash` | No | Optional: Gemini model (default `gemini-2.0-flash`) |
+| `GEMINI_MODEL` | `gemini-3.8-flash` | No | Optional: Primary Gemini model (default `gemini-3.8-flash`) |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.8-flash,gemini-3.1-flash-lite` | No | Optional: Bounded fallback models list |
+| `GEMINI_ENABLE_PRO_FALLBACK` | `false` | No | Optional: Enable Pro model fallback (default `false`) |
 | `GEMINI_TIMEOUT_MS` | `60000` | No | Optional: Request timeout in milliseconds (default: 60,000 ms = 60s) |
 | `APPWRITE_API_KEY` | Server API key from Step 4 | **Yes** | Required: Server API key with minimal scopes |
 | `APPWRITE_DATABASE_ID` | `cvmatch` | No | Required: Database ID |

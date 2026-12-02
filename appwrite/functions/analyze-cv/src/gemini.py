@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Sequence
 from typing import Any
 
 from google import genai
-from google.genai import errors, types
+from google.genai import types
 from pydantic import ValidationError
 
 from src.exceptions import (
@@ -29,6 +30,100 @@ logger = logging.getLogger("analyze_cv.gemini")
 # Default HTTP timeout for Gemini API calls in milliseconds (google-genai uses ms)
 # 60,000 ms = 60 seconds
 DEFAULT_TIMEOUT_MS: int = 60_000
+
+PROJECT_QUOTA_INDICATORS: tuple[str, ...] = (
+    "QUOTA EXCEEDED FOR PROJECT",
+    "QUOTA_EXCEEDED_FOR_PROJECT",
+    "DAILY",
+    "PER DAY",
+    "PER_DAY",
+    "BILLING",
+    "SPEND",
+    "BUDGET",
+    "CREDIT",
+    "FREE_TIER_BUDGET",
+    "REQUESTSPERDAY",
+    "QUERIESPERDAY",
+)
+
+
+def is_project_quota_exhausted(err: Exception) -> bool:
+    """Check if error indicates project-wide daily quota, spend, or billing exhaustion."""
+    err_str = str(err).upper()
+    err_code = getattr(err, "code", None)
+    if err_code == 429 or "RESOURCE_EXHAUSTED" in err_str or "QUOTA" in err_str:
+        return any(ind in err_str for ind in PROJECT_QUOTA_INDICATORS)
+    return False
+
+
+def is_permanent_error(err: Exception) -> bool:
+    """Check if error is permanent and should NOT trigger retries or model fallback."""
+    if isinstance(err, AnalysisValidationError):
+        return True
+
+    err_code = getattr(err, "code", None)
+    err_str = str(err).upper()
+
+    # 400 Invalid Argument / Bad Request / Unsupported Configuration
+    if err_code == 400 or "INVALID_ARGUMENT" in err_str:
+        return True
+
+    # 401 Unauthorized / Invalid API Key
+    if (
+        err_code == 401
+        or "UNAUTHENTICATED" in err_str
+        or "API_KEY_INVALID" in err_str
+        or "API KEY NOT VALID" in err_str
+    ):
+        return True
+
+    # 403 Forbidden / Permission Denied
+    if err_code == 403 or "PERMISSION_DENIED" in err_str:
+        return True
+
+    # 404 Not Found (invalid model ID)
+    if err_code == 404 or "NOT_FOUND" in err_str:
+        return True
+
+    # Content Safety / Policy Block
+    return bool("SAFETY" in err_str or "BLOCKED" in err_str)
+
+
+def is_transient_error(err: Exception) -> bool:
+    """Check if error is transient and eligible for retry or fallback."""
+    if is_permanent_error(err):
+        return False
+
+    if is_project_quota_exhausted(err):
+        return False
+
+    err_code = getattr(err, "code", None)
+    err_str = str(err).upper()
+
+    # Model-specific 429 / Rate Limit
+    if err_code == 429 or "RESOURCE_EXHAUSTED" in err_str or "QUOTA" in err_str:
+        return True
+
+    # 503 / Unavailable / Capacity
+    if err_code == 503 or "UNAVAILABLE" in err_str or "OVERLOADED" in err_str:
+        return True
+
+    # 500, 502, 504 / Internal / Gateway
+    if (
+        err_code in (500, 502, 504)
+        or "INTERNAL" in err_str
+        or "BAD GATEWAY" in err_str
+        or "GATEWAY TIMEOUT" in err_str
+    ):
+        return True
+
+    # Network / Timeout errors
+    if isinstance(err, (TimeoutError, ConnectionError, OSError)):
+        return True
+    return bool(
+        "TIMEOUT" in err_str or "CONNECTION" in err_str or "READTIMEOUT" in err_str
+    )
+
 
 SYSTEM_INSTRUCTION = """\
 You are an expert, objective CV analyst and talent alignment engine for CVMatch AI.
@@ -97,13 +192,21 @@ def analyze_cv_with_gemini(
     job_responsibilities: str,
     requirements: Sequence[dict[str, Any]],
     api_key: str,
-    model_id: str = "gemini-2.0-flash",
+    model_id: str = "gemini-3.8-flash",
+    fallback_models: Sequence[str] | None = None,
     client: genai.Client | None = None,
     max_retries: int = 1,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
-) -> GeminiAnalysisOutput:
+    backoff_delay_sec: float = 0.5,
+) -> tuple[GeminiAnalysisOutput, str]:
     """
-    Call Gemini API with structured output schema and return validated analysis.
+    Call Gemini API with structured output schema and return validated analysis with winning model ID.
+
+    Implements a bounded fallback chain across candidate models:
+    - Primary model: at most 1 initial attempt + 1 bounded retry on eligible transient errors.
+    - Fallback models: at most 1 attempt per fallback model.
+    - Permanent errors (400, 401, 403, 404, safety blocks, schema validation failures) abort immediately.
+    - Project-wide quota exhaustion aborts immediately without attempting remaining models.
 
     Args:
         cv_text: Normalized extracted CV text.
@@ -112,13 +215,15 @@ def analyze_cv_with_gemini(
         job_responsibilities: Responsibilities text or summary.
         requirements: List of requirement dicts containing $id/id, category, description.
         api_key: Google Gemini API key.
-        model_id: Gemini model identifier.
+        model_id: Primary Gemini model identifier (default: "gemini-3.8-flash").
+        fallback_models: Optional sequence of fallback model IDs.
         client: Optional pre-configured genai.Client instance (useful for testing/mocking).
-        max_retries: Number of retries on transient network/provider failures.
+        max_retries: Number of retries on transient network/provider failures for primary model.
         timeout_ms: HTTP request timeout in milliseconds (default: 60,000 ms = 60s).
+        backoff_delay_sec: Short sleep delay before retry (default: 0.5s).
 
     Returns:
-        Validated GeminiAnalysisOutput instance.
+        Tuple of (validated GeminiAnalysisOutput, actual successful model_id).
 
     Raises:
         AIRateLimitError: If API quota or rate limit is exceeded.
@@ -144,72 +249,148 @@ def analyze_cv_with_gemini(
         http_options=http_opts,
     )
 
-    attempts = 0
+    # Normalize candidate models list: primary first, followed by fallbacks, deduplicated
+    candidates: list[str] = []
+    norm_primary = model_id.strip().removeprefix("models/")
+    if norm_primary:
+        candidates.append(norm_primary)
+
+    if fallback_models:
+        for m in fallback_models:
+            norm_m = m.strip().removeprefix("models/")
+            if norm_m and norm_m not in candidates:
+                candidates.append(norm_m)
+
     last_error: Exception | None = None
 
-    while attempts <= max_retries:
-        attempts += 1
-        try:
-            response = ai_client.models.generate_content(
-                model=model_id,
-                contents=prompt,
-                config=config,
-            )
+    for idx, current_model in enumerate(candidates):
+        is_primary = idx == 0
+        # Primary model allows up to (1 + max_retries) attempts for transient network/503 errors.
+        # Fallback models allow at most 1 attempt each.
+        model_attempt_limit = (1 + max_retries) if is_primary else 1
+        model_attempt = 0
 
-            raw_text = response.text
-            if not raw_text:
-                raise AnalysisValidationError("AI provider returned an empty response.")
-
-            # Validate against Pydantic schema
+        while model_attempt < model_attempt_limit:
+            model_attempt += 1
             try:
-                validated = GeminiAnalysisOutput.model_validate_json(raw_text)
-                return validated
-            except (ValidationError, ValueError) as val_err:
-                logger.warning(
-                    "Gemini response failed Pydantic schema validation: %s",
-                    type(val_err).__name__,
+                response = ai_client.models.generate_content(
+                    model=current_model,
+                    contents=prompt,
+                    config=config,
                 )
-                raise AnalysisValidationError(
-                    "Analysis output failed schema validation."
-                ) from val_err
 
-        except errors.APIError as api_err:
-            last_error = api_err
-            # Check for rate limit / quota exhaustion
-            err_code = getattr(api_err, "code", None)
-            err_msg = str(api_err).upper()
-            if err_code == 429 or "RESOURCE_EXHAUSTED" in err_msg or "QUOTA" in err_msg:
-                raise AIRateLimitError() from api_err
+                # Check for content safety policy rejection in response candidates
+                if (
+                    getattr(response, "candidates", None)
+                    and len(response.candidates) > 0
+                ):
+                    cand = response.candidates[0]
+                    finish_reason = getattr(cand, "finish_reason", None)
+                    if finish_reason and "SAFETY" in str(finish_reason).upper():
+                        logger.error(
+                            "Gemini analysis rejected by safety filter on model %s",
+                            current_model,
+                        )
+                        raise AIProviderError("AI analysis blocked by safety filters.")
 
-            # On transient server errors (5xx), retry if attempts remain
-            if attempts <= max_retries and (
-                err_code in (500, 502, 503, 504) or "UNAVAILABLE" in err_msg
-            ):
-                logger.warning(
-                    "Transient Gemini API error (attempt %d/%d). Retrying...",
-                    attempts,
-                    max_retries + 1,
-                )
-                continue
+                raw_text = getattr(response, "text", None)
+                if not raw_text:
+                    raise AnalysisValidationError(
+                        "AI provider returned an empty response."
+                    )
 
-            raise AIProviderError(
-                f"Gemini API error: {api_err.message if hasattr(api_err, 'message') else 'provider error'}"
-            ) from api_err
+                # Validate against Pydantic schema
+                try:
+                    validated = GeminiAnalysisOutput.model_validate_json(raw_text)
+                    return validated, current_model
+                except (ValidationError, ValueError) as val_err:
+                    logger.warning(
+                        "Gemini response on %s failed Pydantic schema validation: %s",
+                        current_model,
+                        type(val_err).__name__,
+                    )
+                    raise AnalysisValidationError(
+                        "Analysis output failed schema validation."
+                    ) from val_err
 
-        except (AnalysisValidationError, AIRateLimitError):
-            raise
+            except AnalysisValidationError:
+                # Permanent schema validation failure: do not retry or fallback
+                raise
 
-        except Exception as exc:
-            last_error = exc
-            if attempts <= max_retries:
-                logger.warning(
-                    "Unexpected error calling Gemini (attempt %d/%d). Retrying...",
-                    attempts,
-                    max_retries + 1,
-                )
-                continue
-            raise AIProviderError(
-                "Failed to communicate with AI analysis service."
-            ) from exc
+            except Exception as err:
+                last_error = err
 
-    raise AIProviderError("AI analysis failed after retries.") from last_error
+                # 1. Project-wide quota exhaustion: stop immediately
+                if is_project_quota_exhausted(err):
+                    logger.error("Project-wide Gemini API quota exhausted: %s", err)
+                    raise AIRateLimitError(
+                        "Project-wide Gemini API quota exhausted."
+                    ) from err
+
+                # 2. Permanent error: stop immediately
+                if is_permanent_error(err):
+                    logger.error("Permanent Gemini error on %s: %s", current_model, err)
+                    raise AIProviderError(
+                        f"Gemini API error: {getattr(err, 'message', str(err))}"
+                    ) from err
+
+                # 3. Transient error
+                if is_transient_error(err):
+                    err_code = getattr(err, "code", None)
+                    err_msg = str(err).upper()
+                    # If model-specific 429, skip immediate same-model retry and advance to fallback model
+                    is_model_429 = (
+                        err_code == 429
+                        or "RESOURCE_EXHAUSTED" in err_msg
+                        or "QUOTA" in err_msg
+                    )
+                    if (
+                        is_primary
+                        and not is_model_429
+                        and model_attempt < model_attempt_limit
+                    ):
+                        logger.warning(
+                            "Transient Gemini error on primary %s (attempt %d/%d). Retrying...",
+                            current_model,
+                            model_attempt,
+                            model_attempt_limit,
+                        )
+                        if backoff_delay_sec > 0:
+                            time.sleep(backoff_delay_sec)
+                        continue
+
+                    # Otherwise, attempts on this model exhausted -> advance to next model in candidates
+                    logger.warning(
+                        "Model %s failed with transient error: %s. Advancing in fallback chain...",
+                        current_model,
+                        err,
+                    )
+                    break
+
+                # Unrecognized error: treat as provider error; if attempts remain on primary, retry once
+                if is_primary and model_attempt < model_attempt_limit:
+                    logger.warning(
+                        "Unexpected error calling Gemini on %s (attempt %d/%d). Retrying...",
+                        current_model,
+                        model_attempt,
+                        model_attempt_limit,
+                    )
+                    if backoff_delay_sec > 0:
+                        time.sleep(backoff_delay_sec)
+                    continue
+
+                break
+
+    # If all models in the fallback sequence were exhausted:
+    if last_error:
+        last_code = getattr(last_error, "code", None)
+        last_str = str(last_error).upper()
+        if last_code == 429 or "RESOURCE_EXHAUSTED" in last_str or "QUOTA" in last_str:
+            raise AIRateLimitError(
+                "Gemini API rate limit exceeded across all models."
+            ) from last_error
+        raise AIProviderError(
+            "AI analysis failed across all fallback models."
+        ) from last_error
+
+    raise AIProviderError("AI analysis failed: no models configured.")

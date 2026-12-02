@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
+  AlertTriangle,
   ArrowLeft,
   BriefcaseBusiness,
   Calendar,
@@ -9,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useAnalysisDetails, useDeleteAnalysis } from '../../hooks/use-analyses'
 import { reconstructCategoryScores } from '../../lib/scoring-client'
-import { getFunctionErrorMessage } from '../../lib/data-errors'
+import { DatabaseTableNotFoundError, getFunctionErrorMessage } from '../../lib/data-errors'
 import { ScoreGauge } from '../../components/analyses/ScoreGauge'
 import { CategoryBreakdownChart } from '../../components/analyses/CategoryBreakdownChart'
 import { AtsReadinessCard } from '../../components/analyses/AtsReadinessCard'
@@ -32,7 +33,7 @@ export function AnalysisDetailPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  const { details, isLoading, isError, errorMessage, refetch } = useAnalysisDetails(analysisId)
+  const { details, isLoading, isError, errorMessage, error, refetch } = useAnalysisDetails(analysisId)
   const { deleteAnalysis, isDeleting } = useDeleteAnalysis()
 
   // Deterministically reconstruct category breakdowns from job requirements and matches
@@ -54,15 +55,48 @@ export function AnalysisDetailPage() {
     )
   }
 
+  // If still processing, show animated status poller immediately
+  if (details?.analysis.status === 'processing') {
+    return (
+      <div className="mx-auto max-w-5xl py-8 space-y-6">
+        <div className="flex items-center gap-2">
+          <Link
+            to="/analyses"
+            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+          >
+            <ArrowLeft className="size-4" />
+          </Link>
+          <span className="text-sm font-medium text-slate-500">Back to all analyses</span>
+        </div>
+        <AnalysisStatusPoller startedAt={details.analysis.createdAt} />
+      </div>
+    )
+  }
+
+  const isMissingTable =
+    error instanceof DatabaseTableNotFoundError ||
+    (error instanceof Error && error.name === 'DatabaseTableNotFoundError') ||
+    errorMessage?.includes('table') ||
+    errorMessage?.includes('collection')
+
   if (isError || !details) {
     return (
       <div className="mx-auto max-w-xl text-center py-12 space-y-4">
-        <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-          <FileText className="size-6" />
+        <div
+          className={`mx-auto flex size-12 items-center justify-center rounded-full ${
+            isMissingTable ? 'bg-amber-50 text-amber-600' : 'bg-rose-50 text-rose-600'
+          }`}
+        >
+          {isMissingTable ? <AlertTriangle className="size-6" /> : <FileText className="size-6" />}
         </div>
-        <h2 className="text-lg font-bold text-slate-900">Analysis Not Found</h2>
+        <h2 className="text-lg font-bold text-slate-900">
+          {isMissingTable ? 'Database Table Not Found' : 'Analysis Not Found'}
+        </h2>
         <p className="text-sm text-slate-600">
-          {errorMessage || 'The requested CV analysis could not be loaded or may have been deleted.'}
+          {errorMessage ||
+            (isMissingTable
+              ? 'A required database table was not found in Appwrite. Please verify your table configuration.'
+              : 'The requested CV analysis could not be loaded or may have been deleted.')}
         </p>
         <div className="pt-2 flex justify-center gap-3">
           <Button variant="secondary" onClick={() => refetch()}>
@@ -77,24 +111,6 @@ export function AnalysisDetailPage() {
   }
 
   const { analysis, job, resume, matches, recommendations } = details
-
-  // If still processing, show animated status poller
-  if (analysis.status === 'processing') {
-    return (
-      <div className="mx-auto max-w-5xl py-8 space-y-6">
-        <div className="flex items-center gap-2">
-          <Link
-            to="/analyses"
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-          >
-            <ArrowLeft className="size-4" />
-          </Link>
-          <span className="text-sm font-medium text-slate-500">Back to all analyses</span>
-        </div>
-        <AnalysisStatusPoller startedAt={analysis.createdAt} />
-      </div>
-    )
-  }
 
   // If failed, show error card
   if (analysis.status === 'failed') {
@@ -122,6 +138,10 @@ export function AnalysisDetailPage() {
         </div>
       </div>
     )
+  }
+
+  if (!job || !resume) {
+    return null
   }
 
   const handleDelete = async () => {

@@ -12,11 +12,13 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from appwrite.client import Client
+from appwrite.exception import AppwriteException
 from appwrite.id import ID
 from appwrite.permission import Permission
 from appwrite.role import Role
 from appwrite.services.databases import Databases
 
+from src.data import normalize_document
 from src.schemas import (
     RecommendationItem,
     RequirementMatchResult,
@@ -83,6 +85,22 @@ def update_analysis_completed(
     databases = Databases(client)
     permissions = _get_owner_permissions(user_id)
 
+    try:
+        current = normalize_document(
+            databases.get_document(database_id, "analyses", analysis_id)
+        )
+        if current.get("status") == "completed":
+            logger.warning(
+                "Analysis %s is already marked completed; skipping overwrite.",
+                analysis_id,
+            )
+            return
+    except AppwriteException as read_exc:
+        logger.debug(
+            "Could not check current analysis status before completion update: %s",
+            read_exc.message,
+        )
+
     databases.update_document(
         database_id,
         "analyses",
@@ -106,11 +124,28 @@ def update_analysis_failed(
     user_id: str,
     error_code: str,
 ) -> None:
-    """Update analyses record with safe error code and 'failed' status."""
+    """Update analyses record with safe error code and 'failed' status if not already completed."""
     databases = Databases(client)
     permissions = _get_owner_permissions(user_id)
 
     try:
+        # Check if already completed to avoid overwriting a successful analysis
+        try:
+            current = normalize_document(
+                databases.get_document(database_id, "analyses", analysis_id)
+            )
+            if current.get("status") == "completed":
+                logger.warning(
+                    "Analysis %s is already completed; skipping failure update.",
+                    analysis_id,
+                )
+                return
+        except AppwriteException as read_exc:
+            logger.debug(
+                "Could not check current analysis status before failure update: %s",
+                read_exc.message,
+            )
+
         databases.update_document(
             database_id,
             "analyses",

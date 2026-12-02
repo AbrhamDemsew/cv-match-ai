@@ -117,8 +117,8 @@ export interface Recommendation {
 
 export interface AnalysisDetails {
   analysis: Analysis
-  job: JobWithRequirements
-  resume: Resume
+  job: JobWithRequirements | null
+  resume: Resume | null
   matches: RequirementMatch[]
   recommendations: Recommendation[]
 }
