@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -30,6 +31,42 @@ logger = logging.getLogger("analyze_cv.gemini")
 # Default HTTP timeout for Gemini API calls in milliseconds (google-genai uses ms)
 # 60,000 ms = 60 seconds
 DEFAULT_TIMEOUT_MS: int = 60_000
+DEFAULT_MAX_BACKOFF_SEC: float = 15.0
+
+
+def _compute_backoff_delay(
+    base_delay: float,
+    retry_index: int,
+    max_delay: float = DEFAULT_MAX_BACKOFF_SEC,
+) -> float:
+    """
+    Compute bounded exponential backoff delay with small positive jitter.
+
+    Returns 0.0 when base_delay <= 0 or max_delay <= 0 so callers/tests can disable sleeping.
+    """
+    if base_delay <= 0 or max_delay <= 0:
+        return 0.0
+    exp_delay = min(base_delay * (2 ** max(0, retry_index)), max_delay)
+    jittered = exp_delay * random.uniform(0.85, 1.15)
+    return min(jittered, max_delay)
+
+
+
+def _compute_backoff_delay(
+    base_delay: float,
+    retry_index: int,
+    max_delay: float = DEFAULT_MAX_BACKOFF_SEC,
+) -> float:
+    """
+    Compute bounded exponential backoff delay with small positive jitter.
+
+    Returns 0.0 when base_delay <= 0 or max_delay <= 0 so callers/tests can disable sleeping.
+    """
+    if base_delay <= 0 or max_delay <= 0:
+        return 0.0
+    exp_delay = min(base_delay * (2 ** max(0, retry_index)), max_delay)
+    jittered = exp_delay * random.uniform(0.85, 1.15)
+    return min(jittered, max_delay)
 
 PROJECT_QUOTA_INDICATORS: tuple[str, ...] = (
     "QUOTA EXCEEDED FOR PROJECT",
@@ -195,16 +232,19 @@ def analyze_cv_with_gemini(
     model_id: str = "gemini-3.8-flash",
     fallback_models: Sequence[str] | None = None,
     client: genai.Client | None = None,
-    max_retries: int = 1,
+    max_retries: int = 2,
     timeout_ms: int = DEFAULT_TIMEOUT_MS,
-    backoff_delay_sec: float = 0.5,
+    backoff_delay_sec: float = 2.0,
+    fallback_max_retries: int = 1,
 ) -> tuple[GeminiAnalysisOutput, str]:
     """
     Call Gemini API with structured output schema and return validated analysis with winning model ID.
 
     Implements a bounded fallback chain across candidate models:
-    - Primary model: at most 1 initial attempt + 1 bounded retry on eligible transient errors.
-    - Fallback models: at most 1 attempt per fallback model.
+    - Primary model: up to (1 + max_retries) attempts (default 3) on eligible transient non-429 errors.
+    - Fallback models: up to (1 + fallback_max_retries) attempts (default 2) per fallback model on eligible transient non-429 errors.
+    - Model-specific 429 rate limits skip same-model retries and model-switch sleep, advancing immediately.
+    - Non-429 transient errors use bounded exponential backoff with jitter before retries and before switching models.
     - Permanent errors (400, 401, 403, 404, safety blocks, schema validation failures) abort immediately.
     - Project-wide quota exhaustion aborts immediately without attempting remaining models.
 
@@ -218,9 +258,10 @@ def analyze_cv_with_gemini(
         model_id: Primary Gemini model identifier (default: "gemini-3.8-flash").
         fallback_models: Optional sequence of fallback model IDs.
         client: Optional pre-configured genai.Client instance (useful for testing/mocking).
-        max_retries: Number of retries on transient network/provider failures for primary model.
+        max_retries: Number of retries on transient failures for primary model (default: 2).
         timeout_ms: HTTP request timeout in milliseconds (default: 60,000 ms = 60s).
-        backoff_delay_sec: Short sleep delay before retry (default: 0.5s).
+        backoff_delay_sec: Base backoff delay in seconds before retries/switches (default: 2.0s; 0 disables sleep).
+        fallback_max_retries: Number of retries on transient failures per fallback model (default: 1).
 
     Returns:
         Tuple of (validated GeminiAnalysisOutput, actual successful model_id).
@@ -265,9 +306,12 @@ def analyze_cv_with_gemini(
 
     for idx, current_model in enumerate(candidates):
         is_primary = idx == 0
-        # Primary model allows up to (1 + max_retries) attempts for transient network/503 errors.
-        # Fallback models allow at most 1 attempt each.
-        model_attempt_limit = (1 + max_retries) if is_primary else 1
+        has_next_model = idx + 1 < len(candidates)
+        # Primary model allows up to (1 + max_retries) attempts (default 3).
+        # Fallback models allow up to (1 + fallback_max_retries) attempts (default 2).
+        model_attempt_limit = (
+            1 + max(0, max_retries) if is_primary else 1 + max(0, fallback_max_retries)
+        )
         model_attempt = 0
 
         while model_attempt < model_attempt_limit:
@@ -334,51 +378,78 @@ def analyze_cv_with_gemini(
                         f"Gemini API error: {getattr(err, 'message', str(err))}"
                     ) from err
 
-                # 3. Transient error
-                if is_transient_error(err):
+                # 3. Transient error vs unrecognized error
+                transient = is_transient_error(err)
+                if transient:
                     err_code = getattr(err, "code", None)
                     err_msg = str(err).upper()
-                    # If model-specific 429, skip immediate same-model retry and advance to fallback model
+                    # If model-specific 429, skip same-model retry and model-switch sleep; advance immediately
                     is_model_429 = (
                         err_code == 429
                         or "RESOURCE_EXHAUSTED" in err_msg
                         or "QUOTA" in err_msg
                     )
-                    if (
-                        is_primary
-                        and not is_model_429
-                        and model_attempt < model_attempt_limit
-                    ):
+                    if is_model_429:
                         logger.warning(
-                            "Transient Gemini error on primary %s (attempt %d/%d). Retrying...",
+                            "Model %s returned rate limit/quota error; advancing immediately in fallback chain...",
+                            current_model,
+                        )
+                        break
+
+                error_label = (
+                    "Transient Gemini error"
+                    if transient
+                    else "Unexpected error calling Gemini"
+                )
+                if model_attempt < model_attempt_limit:
+                    delay = _compute_backoff_delay(backoff_delay_sec, model_attempt - 1)
+                    if delay > 0:
+                        logger.warning(
+                            "%s (%s) on %s (attempt %d/%d); retrying in %.2fs...",
+                            error_label,
+                            type(err).__name__,
+                            current_model,
+                            model_attempt,
+                            model_attempt_limit,
+                            delay,
+                        )
+                        time.sleep(delay)
+                    else:
+                        logger.warning(
+                            "%s (%s) on %s (attempt %d/%d); retrying...",
+                            error_label,
+                            type(err).__name__,
                             current_model,
                             model_attempt,
                             model_attempt_limit,
                         )
-                        if backoff_delay_sec > 0:
-                            time.sleep(backoff_delay_sec)
-                        continue
-
-                    # Otherwise, attempts on this model exhausted -> advance to next model in candidates
-                    logger.warning(
-                        "Model %s failed with transient error: %s. Advancing in fallback chain...",
-                        current_model,
-                        err,
-                    )
-                    break
-
-                # Unrecognized error: treat as provider error; if attempts remain on primary, retry once
-                if is_primary and model_attempt < model_attempt_limit:
-                    logger.warning(
-                        "Unexpected error calling Gemini on %s (attempt %d/%d). Retrying...",
-                        current_model,
-                        model_attempt,
-                        model_attempt_limit,
-                    )
-                    if backoff_delay_sec > 0:
-                        time.sleep(backoff_delay_sec)
                     continue
 
+                if has_next_model:
+                    switch_delay = _compute_backoff_delay(backoff_delay_sec, 0)
+                    if switch_delay > 0:
+                        logger.warning(
+                            "Model %s failed (%s) after %d attempt(s); switching to next fallback in %.2fs...",
+                            current_model,
+                            type(err).__name__,
+                            model_attempt,
+                            switch_delay,
+                        )
+                        time.sleep(switch_delay)
+                    else:
+                        logger.warning(
+                            "Model %s failed (%s) after %d attempt(s); advancing in fallback chain...",
+                            current_model,
+                            type(err).__name__,
+                            model_attempt,
+                        )
+                else:
+                    logger.warning(
+                        "Final model %s failed (%s) after %d attempt(s).",
+                        current_model,
+                        type(err).__name__,
+                        model_attempt,
+                    )
                 break
 
     # If all models in the fallback sequence were exhausted:
