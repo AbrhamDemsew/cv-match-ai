@@ -324,3 +324,30 @@ def report_file_exists(
             exc.code,
         )
         return False
+
+
+def download_report_file(
+    server_client: Client,
+    bucket_id: str,
+    storage_file_id: str,
+) -> bytes | None:
+    """Download and validate an existing report PDF from private Storage."""
+    storage = Storage(server_client)
+    try:
+        raw = storage.get_file_download(bucket_id, storage_file_id)
+    except AppwriteException as exc:
+        logger.warning(
+            "Unable to download storage file %s (code %s)",
+            storage_file_id,
+            exc.code,
+        )
+        return None
+
+    pdf_bytes = bytes(raw) if isinstance(raw, (bytes, bytearray, memoryview)) else b""
+    if not pdf_bytes.startswith(b"%PDF-"):
+        logger.warning(
+            "Existing storage file %s is empty or missing PDF signature",
+            storage_file_id,
+        )
+        return None
+    return pdf_bytes

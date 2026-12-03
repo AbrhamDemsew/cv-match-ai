@@ -17,10 +17,11 @@ import {
   isTableNotFoundError,
 } from '../lib/data-errors'
 import {
+  buildReportDownloadUrl,
   buildSafeReportDownloadFilename,
-  executeAuthenticatedReportDownload,
   executeReportGeneration,
   parseReportRow,
+  resolveReportPdfBlob,
 } from '../lib/report-actions'
 import type { ReportRowData } from '../lib/validation/data'
 import type { GenerateReportResult, Report } from '../types/data'
@@ -173,31 +174,45 @@ export async function downloadReportPdf(
   userId: string,
   report: Pick<Report, 'id' | 'userId' | 'storageFileId'>,
   jobTitle?: string | null,
+  pdfBase64?: string | null,
 ): Promise<string> {
-  const fileStorage = requireStorage()
-  const bucketId = requireReportsBucketId()
-  const authAccount = requireAccount()
-  const projectId = environment.projectId
+  let blob: Blob
 
-  if (!projectId) {
-    throw new DataConfigurationError()
+  if (typeof pdfBase64 === 'string' && pdfBase64.trim().length > 0) {
+    blob = await resolveReportPdfBlob({
+      currentUserId: userId,
+      report,
+      pdfBase64,
+    })
+  } else {
+    const bucketId = requireReportsBucketId()
+    const authAccount = requireAccount()
+    const endpoint = environment.endpoint
+    const projectId = environment.projectId
+
+    if (!appwriteClient || !endpoint || !projectId) {
+      throw new DataConfigurationError()
+    }
+
+    const downloadUrl = buildReportDownloadUrl(
+      endpoint,
+      bucketId,
+      report.storageFileId,
+      projectId,
+    )
+
+    blob = await resolveReportPdfBlob({
+      currentUserId: userId,
+      report,
+      downloadUrl,
+      projectId,
+      createJwt: async () => {
+        const token = await authAccount.createJWT()
+        return token.jwt
+      },
+      sdkClient: appwriteClient,
+    })
   }
-
-  const downloadUrl = fileStorage.getFileDownload({
-    bucketId,
-    fileId: report.storageFileId,
-  })
-
-  const blob = await executeAuthenticatedReportDownload({
-    currentUserId: userId,
-    report,
-    downloadUrl,
-    projectId,
-    createJwt: async () => {
-      const token = await authAccount.createJWT()
-      return token.jwt
-    },
-  })
 
   const filename = buildSafeReportDownloadFilename(jobTitle, report.id)
   triggerBrowserPdfDownload(blob, filename)

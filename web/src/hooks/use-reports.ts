@@ -95,16 +95,19 @@ export function useDownloadAnalysisReport() {
     }> => {
       const currentUser = requireUser(user, 'download a PDF report')
 
-      let report = !regenerate ? (existingReport ?? null) : null
-      let reused = Boolean(report)
+      const result = await generateReport(currentUser.id, analysisId, { regenerate })
+      const reused = result.reused
+      const report =
+        !regenerate && existingReport && existingReport.id === result.reportId
+          ? existingReport
+          : await getReport(currentUser.id, result.reportId)
 
-      if (!report) {
-        const result = await generateReport(currentUser.id, analysisId, { regenerate })
-        reused = result.reused
-        report = await getReport(currentUser.id, result.reportId)
-      }
-
-      const filename = await downloadReportPdf(currentUser.id, report, jobTitle)
+      const filename = await downloadReportPdf(
+        currentUser.id,
+        report,
+        jobTitle,
+        result.pdfBase64,
+      )
       return { report, filename, reused }
     },
     onSuccess: ({ report }) => {

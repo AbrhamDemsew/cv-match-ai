@@ -7,6 +7,7 @@ analysis results without re-invoking Google Gemini or altering saved scores.
 
 from __future__ import annotations
 
+import base64
 import logging
 import os
 import sys
@@ -22,7 +23,6 @@ for _p in (_root_dir, _vendor_dir):
         sys.path.insert(0, _p)
 
 from appwrite.id import ID
-
 from cvmatch_core.exceptions import CVMatchCoreError
 from cvmatch_core.models.report import (
     PDFReportInput,
@@ -33,9 +33,11 @@ from cvmatch_core.reports import (
     build_category_breakdown_from_persisted,
     generate_report_pdf,
 )
-from src.auth import verify_caller_identity
+
+from src.auth import extract_caller_identity, verify_caller_identity
 from src.config import load_config
 from src.data import (
+    download_report_file,
     find_existing_reports,
     get_analysis,
     get_job_metadata,
@@ -46,7 +48,6 @@ from src.data import (
     get_resume_metadata,
     make_server_client,
     make_user_client,
-    report_file_exists,
 )
 from src.exceptions import (
     AnalysisNotCompletedError,
@@ -72,6 +73,26 @@ def _parse_request(body: Any) -> ReportRequest:
     if isinstance(body, (bytes, bytearray)):
         return ReportRequest.model_validate_json(body.decode("utf-8"))
     raise ValueError("Request body must be a valid JSON object or string.")
+
+
+def _sanitize_error_detail(exc: Exception, config: Any | None = None) -> str:
+    """Format an exception message for logs while redacting secrets and JWTs."""
+    detail = str(exc).strip() or type(exc).__name__
+    if config is not None:
+        api_key = getattr(config, "appwrite_api_key", None)
+        if isinstance(api_key, str) and api_key:
+            detail = detail.replace(api_key, "[REDACTED]")
+    # Redact compact JWT-like tokens if an upstream error string echoes one
+    parts: list[str] = []
+    for token in detail.split():
+        if token.startswith("eyJ") and token.count(".") >= 2:
+            parts.append("[REDACTED_JWT]")
+        else:
+            parts.append(token)
+    sanitized = " ".join(parts)
+    if len(sanitized) > 400:
+        return f"{sanitized[:397]}..."
+    return sanitized
 
 
 def _coerce_priority(raw_priority: Any) -> int:
@@ -220,8 +241,28 @@ def _build_report_input(
     )
 
 
+def _build_report_response(
+    *,
+    report_id: str,
+    analysis_id: str,
+    storage_file_id: str,
+    reused: bool,
+    pdf_bytes: bytes,
+) -> dict[str, Any]:
+    """Build the generate-report 200 JSON payload without logging PDF bytes."""
+    return {
+        "reportId": report_id,
+        "analysisId": analysis_id,
+        "storageFileId": storage_file_id,
+        "status": "ready",
+        "reused": reused,
+        "pdfBase64": base64.b64encode(pdf_bytes).decode("ascii"),
+    }
+
+
 def main(context: Any) -> Any:
     """Appwrite Function handler for PDF compatibility report generation."""
+    config: Any | None = None
     try:
         try:
             req_body = getattr(context.req, "body", None)
@@ -230,20 +271,33 @@ def main(context: Any) -> Any:
             if req_body is None:
                 req_body = getattr(context.req, "body_raw", None)
             request = _parse_request(req_body)
-        except Exception as parse_err:  # noqa: BLE001
+        except Exception as parse_err:
             context.error(f"Malformed report request body: {type(parse_err).__name__}")
             raise InvalidRequestError() from parse_err
 
         headers = getattr(context.req, "headers", {}) or {}
-        config = load_config()
+        preliminary_identity = extract_caller_identity(headers)
+
+        try:
+            config = load_config()
+        except RuntimeError as cfg_err:
+            context.error(
+                f"Configuration error in generate-report: "
+                f"{_sanitize_error_detail(cfg_err)}"
+            )
+            return context.res.json(
+                {
+                    "error": "INTERNAL_ERROR",
+                    "message": "Report service configuration is incomplete.",
+                },
+                500,
+            )
 
         # Verify caller identity via JWT + Account API before accessing any records
-        prelim_headers = {
-            str(k).lower(): str(v).strip() for k, v in headers.items() if v is not None
-        }
-        prelim_jwt = prelim_headers.get("x-appwrite-user-jwt", "")
         user_client = make_user_client(
-            prelim_jwt, config.appwrite_endpoint, config.appwrite_project_id
+            preliminary_identity.user_jwt,
+            config.appwrite_endpoint,
+            config.appwrite_project_id,
         )
         identity = verify_caller_identity(headers, user_client)
         server_client = make_server_client(
@@ -267,26 +321,27 @@ def main(context: Any) -> Any:
             for existing in existing_reports:
                 existing_id = str(existing.get("$id", existing.get("id", "")))
                 existing_file_id = str(existing.get("storage_file_id", ""))
-                if (
-                    existing_id
-                    and existing_file_id
-                    and report_file_exists(
+                cached_pdf_bytes = (
+                    download_report_file(
                         server_client, config.reports_bucket_id, existing_file_id
                     )
-                ):
+                    if existing_id and existing_file_id
+                    else None
+                )
+                if cached_pdf_bytes is not None:
                     logger.info(
                         "Reusing existing report %s for analysis %s",
                         existing_id,
                         request.analysis_id,
                     )
                     return context.res.json(
-                        {
-                            "reportId": existing_id,
-                            "analysisId": request.analysis_id,
-                            "storageFileId": existing_file_id,
-                            "status": "ready",
-                            "reused": True,
-                        },
+                        _build_report_response(
+                            report_id=existing_id,
+                            analysis_id=request.analysis_id,
+                            storage_file_id=existing_file_id,
+                            reused=True,
+                            pdf_bytes=cached_pdf_bytes,
+                        ),
                         200,
                     )
 
@@ -365,13 +420,13 @@ def main(context: Any) -> Any:
             request.analysis_id,
         )
         return context.res.json(
-            {
-                "reportId": report_id,
-                "analysisId": request.analysis_id,
-                "storageFileId": storage_file_id,
-                "status": "ready",
-                "reused": False,
-            },
+            _build_report_response(
+                report_id=report_id,
+                analysis_id=request.analysis_id,
+                storage_file_id=storage_file_id,
+                reused=False,
+                pdf_bytes=pdf_bytes,
+            ),
             200,
         )
 
@@ -384,8 +439,10 @@ def main(context: Any) -> Any:
             fn_err.status_code,
         )
     except Exception as unexpected:  # noqa: BLE001
+        safe_detail = _sanitize_error_detail(unexpected, config)
         context.error(
-            f"Unhandled error in generate-report: {type(unexpected).__name__}"
+            f"Unhandled error in generate-report ({type(unexpected).__name__}): "
+            f"{safe_detail}"
         )
         return context.res.json(
             {

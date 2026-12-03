@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { ExecutionMethod } from 'appwrite'
+import { AppwriteException, ExecutionMethod } from 'appwrite'
 import {
   executeTransactionalAnalysisDeletion,
   type TransactionalTablesClient,
@@ -16,10 +16,13 @@ import {
   getFunctionErrorMessage,
 } from './data-errors.ts'
 import {
+  buildReportDownloadUrl,
   buildSafeReportDownloadFilename,
+  decodeReportPdfBase64,
   executeAuthenticatedReportDownload,
   executeReportGeneration,
   parseReportRow,
+  resolveReportPdfBlob,
   type ReportFunctionsClient,
 } from './report-actions.ts'
 import { generateReportResponseSchema, reportRowSchema } from './validation/data.ts'
@@ -233,37 +236,169 @@ test('executeReportGeneration maps error status codes and invalid payloads safel
   )
 })
 
-test('executeAuthenticatedReportDownload verifies ownership, sends JWT, and validates %PDF- header', async () => {
-  let receivedHeaders: Record<string, string> = {}
-  let jwtCalled = false
+test('buildReportDownloadUrl constructs clean Appwrite Storage download URL without impersonateuserid', () => {
+  const url = buildReportDownloadUrl(
+    'https://fra.cloud.appwrite.io/v1/',
+    'reports_bucket',
+    'file_123',
+    'proj_1',
+  )
+  assert.equal(
+    url,
+    'https://fra.cloud.appwrite.io/v1/storage/buckets/reports_bucket/files/file_123/download?project=proj_1',
+  )
+  assert.equal(url.includes('impersonateuserid'), false)
+})
 
+test('executeAuthenticatedReportDownload attaches X-Appwrite-JWT, X-Appwrite-Project, SDK headers, and X-Fallback-Cookies on clean URL', async () => {
+  const fetchCalls: Array<{ url: string; init?: RequestInit }> = []
+  const originalLocalStorageDescriptor = Object.getOwnPropertyDescriptor(
+    globalThis,
+    'localStorage',
+  )
+  const store = new Map<string, string>([
+    ['cookieFallback', JSON.stringify({ a_session_proj: 'tok123' })],
+  ])
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, val)
+      },
+      removeItem: (key: string) => {
+        store.delete(key)
+      },
+      clear: () => {
+        store.clear()
+      },
+      key: () => null,
+      length: store.size,
+    } satisfies Storage,
+  })
+
+  try {
+    const blob = await executeAuthenticatedReportDownload({
+      currentUserId: 'user_1',
+      report: { userId: 'user_1', storageFileId: 'file_pdf_1' },
+      downloadUrl:
+        'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download?project=proj_1&impersonateuserid=',
+      projectId: 'proj_1',
+      createJwt: async () => 'jwt_tok_123',
+      fetchFn: (async (input, init) => {
+        fetchCalls.push({ url: String(input), init })
+        return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/pdf' },
+        })
+      }) as typeof fetch,
+    })
+
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(
+      fetchCalls[0]?.url,
+      'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download?project=proj_1',
+    )
+    assert.equal(fetchCalls[0]?.init?.credentials, 'include')
+    const sentHeaders = (fetchCalls[0]?.init?.headers ?? {}) as Record<string, string>
+    assert.equal(sentHeaders['X-Appwrite-Project'], 'proj_1')
+    assert.equal(sentHeaders['X-Appwrite-JWT'], 'jwt_tok_123')
+    assert.equal(sentHeaders['X-Fallback-Cookies'], JSON.stringify({ a_session_proj: 'tok123' }))
+    assert.equal(sentHeaders['x-sdk-name'], 'Web')
+    assert.equal(sentHeaders['x-sdk-platform'], 'client')
+    assert.equal(sentHeaders['x-sdk-language'], 'web')
+    assert.ok(sentHeaders['x-sdk-version'])
+    assert.equal(blob.type, 'application/pdf')
+    assert.equal(blob.size, 8)
+  } finally {
+    if (originalLocalStorageDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', originalLocalStorageDescriptor)
+    } else {
+      delete (globalThis as { localStorage?: Storage }).localStorage
+    }
+  }
+})
+
+test('executeAuthenticatedReportDownload forwards X-Appwrite-JWT via SDK Client.call arrayBuffer transport and maps errors', async () => {
+  const sdkCalls: Array<{
+    method: string
+    url: string
+    headers?: Record<string, string>
+    responseType?: string
+  }> = []
+
+  const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34])
   const blob = await executeAuthenticatedReportDownload({
     currentUserId: 'user_1',
     report: { userId: 'user_1', storageFileId: 'file_pdf_1' },
-    downloadUrl: 'https://cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download',
+    downloadUrl:
+      'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download?project=proj_1&impersonateuserid=',
     projectId: 'proj_1',
-    createJwt: async () => {
-      jwtCalled = true
-      return 'jwt-token-value'
+    createJwt: async () => 'jwt_sdk_tok',
+    sdkClient: {
+      async call(method, url, headers, _params, responseType) {
+        sdkCalls.push({
+          method,
+          url: url.toString(),
+          headers: headers as Record<string, string>,
+          responseType,
+        })
+        return pdfBytes.buffer
+      },
     },
-    fetchFn: (async (_url, init) => {
-      receivedHeaders = (init?.headers ?? {}) as Record<string, string>
-      return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]), {
-        status: 200,
-        headers: { 'Content-Type': 'application/pdf' },
-      })
-    }) as typeof fetch,
   })
 
-  assert.equal(jwtCalled, true)
-  assert.equal(receivedHeaders['X-Appwrite-Project'], 'proj_1')
-  assert.equal(receivedHeaders['X-Appwrite-JWT'], 'jwt-token-value')
+  assert.equal(sdkCalls.length, 1)
+  assert.equal(sdkCalls[0]?.method, 'get')
+  assert.equal(
+    sdkCalls[0]?.url,
+    'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download?project=proj_1',
+  )
+  assert.equal(sdkCalls[0]?.headers?.['X-Appwrite-Project'], 'proj_1')
+  assert.equal(sdkCalls[0]?.headers?.['X-Appwrite-JWT'], 'jwt_sdk_tok')
+  assert.equal(sdkCalls[0]?.responseType, 'arrayBuffer')
   assert.equal(blob.type, 'application/pdf')
   assert.equal(blob.size, 8)
+
+  await assert.rejects(
+    () =>
+      executeAuthenticatedReportDownload({
+        currentUserId: 'user_1',
+        report: { userId: 'user_1', storageFileId: 'file_pdf_1' },
+        downloadUrl:
+          'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download?project=proj_1',
+        projectId: 'proj_1',
+        createJwt: async () => 'jwt_sdk_tok',
+        sdkClient: {
+          async call() {
+            throw new AppwriteException('Unauthorized', 401, 'user_unauthorized')
+          },
+        },
+      }),
+    DataAuthorizationError,
+  )
+
+  await assert.rejects(
+    () =>
+      executeAuthenticatedReportDownload({
+        currentUserId: 'user_1',
+        report: { userId: 'user_1', storageFileId: 'file_pdf_1' },
+        downloadUrl:
+          'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_pdf_1/download?project=proj_1',
+        projectId: 'proj_1',
+        createJwt: async () => 'jwt_sdk_tok',
+        sdkClient: {
+          async call() {
+            throw new AppwriteException('Invalid Origin. Register localhost', 403, 'forbidden')
+          },
+        },
+      }),
+    DataValidationError,
+  )
 })
 
-test('executeAuthenticatedReportDownload rejects cross-user access, non-PDF bytes, and HTTP errors', async () => {
-  let jwtCalled = false
+test('executeAuthenticatedReportDownload rejects cross-user access, non-PDF bytes, 401/404 HTTP errors, and CORS/network TypeError safely', async () => {
+  let fetchCalled = false
   await assert.rejects(
     () =>
       executeAuthenticatedReportDownload({
@@ -271,14 +406,14 @@ test('executeAuthenticatedReportDownload rejects cross-user access, non-PDF byte
         report: { userId: 'user_2', storageFileId: 'file_1' },
         downloadUrl: 'https://example.com/download',
         projectId: 'proj_1',
-        createJwt: async () => {
-          jwtCalled = true
-          return 'jwt'
-        },
+        fetchFn: (async () => {
+          fetchCalled = true
+          return new Response()
+        }) as typeof fetch,
       }),
     DataAuthorizationError,
   )
-  assert.equal(jwtCalled, false)
+  assert.equal(fetchCalled, false)
 
   await assert.rejects(
     () =>
@@ -287,7 +422,6 @@ test('executeAuthenticatedReportDownload rejects cross-user access, non-PDF byte
         report: { userId: 'user_1', storageFileId: 'file_1' },
         downloadUrl: '',
         projectId: 'proj_1',
-        createJwt: async () => 'jwt',
       }),
     DataConfigurationError,
   )
@@ -299,7 +433,6 @@ test('executeAuthenticatedReportDownload rejects cross-user access, non-PDF byte
         report: { userId: 'user_1', storageFileId: 'file_1' },
         downloadUrl: 'https://example.com/download',
         projectId: 'proj_1',
-        createJwt: async () => 'jwt',
         fetchFn: (async () => new Response('<html>error</html>', { status: 200 })) as typeof fetch,
       }),
     DataValidationError,
@@ -312,10 +445,39 @@ test('executeAuthenticatedReportDownload rejects cross-user access, non-PDF byte
         report: { userId: 'user_1', storageFileId: 'file_1' },
         downloadUrl: 'https://example.com/download',
         projectId: 'proj_1',
-        createJwt: async () => 'jwt',
+        fetchFn: (async () => new Response('', { status: 401 })) as typeof fetch,
+      }),
+    DataAuthorizationError,
+  )
+
+  await assert.rejects(
+    () =>
+      executeAuthenticatedReportDownload({
+        currentUserId: 'user_1',
+        report: { userId: 'user_1', storageFileId: 'file_1' },
+        downloadUrl: 'https://example.com/download',
+        projectId: 'proj_1',
         fetchFn: (async () => new Response('', { status: 404 })) as typeof fetch,
       }),
     DataNotFoundError,
+  )
+
+  await assert.rejects(
+    () =>
+      executeAuthenticatedReportDownload({
+        currentUserId: 'user_1',
+        report: { userId: 'user_1', storageFileId: 'file_1' },
+        downloadUrl: 'https://fra.cloud.appwrite.io/v1/storage/buckets/b1/files/file_1/download?project=proj_1',
+        projectId: 'proj_1',
+        fetchFn: (async () => {
+          throw new TypeError('Failed to fetch')
+        }) as typeof fetch,
+      }),
+    (err: unknown) =>
+      err instanceof DataValidationError &&
+      !(err instanceof TypeError) &&
+      err.message ===
+        'Unable to download the generated PDF report. Please check your connection and try again.',
   )
 })
 
@@ -463,5 +625,80 @@ test('executeReportGeneration handles empty and non-JSON responseBody across fai
       err instanceof DataValidationError &&
       !(err instanceof SyntaxError) &&
       err.message === 'The report generator returned an unreadable response.',
+  )
+})
+
+test('executeReportGeneration preserves pdfBase64 when returned by generate-report', async () => {
+  const samplePdf = '%PDF-1.4\n1 0 obj\n<<>>\nendobj\n'
+  const sampleBase64 = Buffer.from(samplePdf, 'ascii').toString('base64')
+  const fnClient: ReportFunctionsClient = {
+    async createExecution() {
+      return {
+        $id: 'exec_pdf_b64',
+        status: 'completed',
+        responseStatusCode: 200,
+        responseBody: JSON.stringify({
+          reportId: 'rep_b64_1',
+          analysisId: 'ana_b64_1',
+          storageFileId: 'file_b64_1',
+          status: 'ready',
+          reused: true,
+          pdfBase64: sampleBase64,
+        }),
+      }
+    },
+  }
+
+  const res = await executeReportGeneration('user_1', 'ana_b64_1', {
+    fn: fnClient,
+    functionId: 'fn_report',
+  })
+  assert.equal(res.pdfBase64, sampleBase64)
+  assert.equal(res.reused, true)
+})
+
+test('decodeReportPdfBase64 and resolveReportPdfBlob decode inline PDF without calling Storage fetch', async () => {
+  const samplePdf = '%PDF-1.4\n%%EOF\n'
+  const sampleBase64 = Buffer.from(samplePdf, 'ascii').toString('base64')
+
+  const directBlob = decodeReportPdfBase64(` ${sampleBase64}\n`)
+  assert.equal(directBlob.type, 'application/pdf')
+  assert.equal(await directBlob.text(), samplePdf)
+
+  let networkCalled = false
+  const resolvedBlob = await resolveReportPdfBlob({
+    currentUserId: 'user_1',
+    report: { userId: 'user_1', storageFileId: 'file_1' },
+    pdfBase64: sampleBase64,
+    sdkClient: {
+      async call() {
+        networkCalled = true
+        throw new Error('should not call Storage SDK download when pdfBase64 is present')
+      },
+    },
+    fetchFn: (async () => {
+      networkCalled = true
+      throw new Error('should not call fetch when pdfBase64 is present')
+    }) as typeof fetch,
+  })
+  assert.equal(networkCalled, false)
+  assert.equal(resolvedBlob.type, 'application/pdf')
+  assert.equal(await resolvedBlob.text(), samplePdf)
+
+  assert.throws(() => decodeReportPdfBase64(''), DataValidationError)
+  assert.throws(() => decodeReportPdfBase64('not!valid!base64==='), DataValidationError)
+  assert.throws(
+    () => decodeReportPdfBase64(Buffer.from('{"error":"oops"}', 'utf8').toString('base64')),
+    DataValidationError,
+  )
+
+  await assert.rejects(
+    () =>
+      resolveReportPdfBlob({
+        currentUserId: 'user_other',
+        report: { userId: 'user_1', storageFileId: 'file_1' },
+        pdfBase64: sampleBase64,
+      }),
+    DataAuthorizationError,
   )
 })

@@ -7,7 +7,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from appwrite.exception import AppwriteException
 from appwrite.models.user import User
-
 from src.auth import CallerIdentity, extract_caller_identity, verify_caller_identity
 from src.exceptions import AccessDeniedError
 

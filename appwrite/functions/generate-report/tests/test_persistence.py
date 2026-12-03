@@ -6,7 +6,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from appwrite.exception import AppwriteException
-
 from src.exceptions import ReportPersistenceError
 from src.persistence import upload_and_create_report
 

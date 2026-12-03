@@ -137,4 +137,5 @@ export interface GenerateReportResult {
   storageFileId: string
   status: 'ready'
   reused: boolean
+  pdfBase64?: string
 }

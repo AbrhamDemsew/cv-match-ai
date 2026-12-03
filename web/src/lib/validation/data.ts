@@ -119,6 +119,7 @@ export const generateReportResponseSchema = z.object({
   storageFileId: idSchema,
   status: z.literal('ready'),
   reused: z.boolean().optional().default(false),
+  pdfBase64: z.string().min(1).optional(),
 })
 
 export type ProfileRowData = z.infer<typeof profileRowSchema>

@@ -18,6 +18,7 @@
       "runtime": "python-3.12",
       "path": "functions/generate-report",
       "entrypoint": "src/main.py",
+      "commands": "pip install -r requirements.txt",
       "execute": ["users"],
       "timeout": 60,
       "enabled": true

@@ -12,8 +12,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from appwrite.exception import AppwriteException
 from appwrite.models.row import Row
-
 from src.data import (
+    download_report_file,
     find_existing_reports,
     get_analysis,
     get_job_metadata,
@@ -120,6 +120,24 @@ def test_report_file_exists_checks_storage(mock_storage_cls: MagicMock) -> None:
         "Missing", 404, "storage_file_not_found"
     )
     assert report_file_exists(client, "reports", "file_missing") is False
+
+
+@patch("src.data.Storage")
+def test_download_report_file_validates_pdf_bytes(mock_storage_cls: MagicMock) -> None:
+    mock_storage = MagicMock()
+    mock_storage_cls.return_value = mock_storage
+    client = MagicMock()
+
+    mock_storage.get_file_download.return_value = b"%PDF-1.4 payload"
+    assert download_report_file(client, "reports", "file_1") == b"%PDF-1.4 payload"
+
+    mock_storage.get_file_download.return_value = b"not a pdf"
+    assert download_report_file(client, "reports", "file_bad") is None
+
+    mock_storage.get_file_download.side_effect = AppwriteException(
+        "Missing", 404, "storage_file_not_found"
+    )
+    assert download_report_file(client, "reports", "file_missing") is None
 
 
 def test_cvmatch_core_reports_and_main_import_without_pymupdf() -> None:

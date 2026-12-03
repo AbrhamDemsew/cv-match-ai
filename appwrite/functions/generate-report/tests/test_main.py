@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from unittest.mock import MagicMock, patch
 
 from src.auth import CallerIdentity
@@ -18,10 +19,14 @@ class MockContext:
     def __init__(self, body=None, headers=None) -> None:
         self.req = MagicMock()
         self.req.body = body
-        self.req.headers = headers or {
-            "x-appwrite-user-id": "user_1",
-            "x-appwrite-user-jwt": "jwt_1",
-        }
+        self.req.headers = (
+            headers
+            if headers is not None
+            else {
+                "x-appwrite-user-id": "user_1",
+                "x-appwrite-user-jwt": "jwt_1",
+            }
+        )
         self.res = MagicMock()
         self.res.json = MagicMock(
             side_effect=lambda data, status=200: {"data": data, "status": status}
@@ -118,10 +123,13 @@ def test_main_generates_and_stores_pdf_report_happy_path(
             "suggested_action": "Add p99 latency",
         }
     ]
-    mock_render_pdf.return_value = b"%PDF-1.4 rendered"
+    pdf_bytes = b"%PDF-1.4 rendered"
+    expected_b64 = base64.b64encode(pdf_bytes).decode("ascii")
+    mock_render_pdf.return_value = pdf_bytes
     mock_upload_create.return_value = ("rep_generated", "file_generated")
 
-    res = main(MockContext(body={"analysisId": "ana_1"}))
+    ctx = MockContext(body={"analysisId": "ana_1"})
+    res = main(ctx)
     assert res["status"] == 200
     assert res["data"] == {
         "reportId": "rep_generated",
@@ -129,7 +137,10 @@ def test_main_generates_and_stores_pdf_report_happy_path(
         "storageFileId": "file_generated",
         "status": "ready",
         "reused": False,
+        "pdfBase64": expected_b64,
     }
+    assert base64.b64decode(res["data"]["pdfBase64"]).startswith(b"%PDF-")
+    assert expected_b64 not in str(ctx.log.mock_calls) + str(ctx.error.mock_calls)
     report_input = mock_render_pdf.call_args.args[0]
     assert report_input.compatibility_score == 80.0
     assert report_input.ats_score == 90.0
@@ -138,7 +149,7 @@ def test_main_generates_and_stores_pdf_report_happy_path(
 
 
 @patch("src.main.generate_report_pdf")
-@patch("src.main.report_file_exists")
+@patch("src.main.download_report_file")
 @patch("src.main.find_existing_reports")
 @patch("src.main.get_analysis")
 @patch("src.main.verify_caller_identity")
@@ -148,7 +159,7 @@ def test_main_reuses_existing_report_to_prevent_duplicates(
     mock_verify: MagicMock,
     mock_get_analysis: MagicMock,
     mock_find_existing: MagicMock,
-    mock_file_exists: MagicMock,
+    mock_download_file: MagicMock,
     mock_render_pdf: MagicMock,
 ) -> None:
     mock_cfg.return_value = _config()
@@ -157,9 +168,12 @@ def test_main_reuses_existing_report_to_prevent_duplicates(
     mock_find_existing.return_value = [
         {"$id": "rep_existing", "storage_file_id": "file_existing"}
     ]
-    mock_file_exists.return_value = True
+    cached_pdf = b"%PDF-1.4 cached"
+    expected_b64 = base64.b64encode(cached_pdf).decode("ascii")
+    mock_download_file.return_value = cached_pdf
 
-    res = main(MockContext(body={"analysisId": "ana_1"}))
+    ctx = MockContext(body={"analysisId": "ana_1"})
+    res = main(ctx)
     assert res["status"] == 200
     assert res["data"] == {
         "reportId": "rep_existing",
@@ -167,7 +181,11 @@ def test_main_reuses_existing_report_to_prevent_duplicates(
         "storageFileId": "file_existing",
         "status": "ready",
         "reused": True,
+        "pdfBase64": expected_b64,
     }
+    assert base64.b64decode(res["data"]["pdfBase64"]).startswith(b"%PDF-")
+    assert expected_b64 not in str(ctx.log.mock_calls) + str(ctx.error.mock_calls)
+    mock_download_file.assert_called_once()
     mock_render_pdf.assert_not_called()
 
 
@@ -220,6 +238,7 @@ def test_main_regenerate_replaces_old_report_after_success(
     assert res["status"] == 200
     assert res["data"]["reportId"] == "rep_new"
     assert res["data"]["reused"] is False
+    assert base64.b64decode(res["data"]["pdfBase64"]) == b"%PDF-1.4 fresh"
     mock_del_file.assert_called_once()
     mock_del_rec.assert_called_once()
 
@@ -315,3 +334,73 @@ def test_main_surfaces_safe_persistence_error(
     res = main(MockContext(body={"analysisId": "ana_1"}))
     assert res["status"] == 500
     assert res["data"]["error"] == "REPORT_PERSISTENCE_FAILED"
+
+
+def test_main_missing_reports_bucket_logs_var_name_and_returns_safe_500() -> None:
+    env = {
+        "APPWRITE_API_KEY": "super_secret_api_key_123",
+        "APPWRITE_FUNCTION_API_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
+        "APPWRITE_FUNCTION_PROJECT_ID": "proj_1",
+    }
+    ctx = MockContext(body={"analysisId": "ana_1"})
+    with patch.dict("os.environ", env, clear=True):
+        res = main(ctx)
+
+    assert res["status"] == 500
+    assert res["data"] == {
+        "error": "INTERNAL_ERROR",
+        "message": "Report service configuration is incomplete.",
+    }
+    ctx.error.assert_called_once()
+    logged = ctx.error.call_args.args[0]
+    assert "APPWRITE_REPORTS_BUCKET_ID" in logged
+    assert "super_secret_api_key_123" not in logged
+
+
+@patch("src.main.get_analysis")
+@patch("src.main.verify_caller_identity")
+@patch("src.main.load_config")
+def test_main_unhandled_exception_logs_type_and_redacted_message(
+    mock_cfg: MagicMock,
+    mock_verify: MagicMock,
+    mock_get_analysis: MagicMock,
+) -> None:
+    cfg = ReportConfig(
+        appwrite_api_key="secret_server_key_999",
+        appwrite_endpoint="https://fra.cloud.appwrite.io/v1",
+        appwrite_project_id="proj_1",
+        database_id="cvmatch",
+        reports_bucket_id="reports_bucket_1",
+    )
+    mock_cfg.return_value = cfg
+    mock_verify.return_value = CallerIdentity(user_id="user_1", user_jwt="jwt_1")
+    mock_get_analysis.side_effect = ValueError(
+        "unexpected parser fault secret_server_key_999 "
+        "eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiIxIn0.sig"
+    )
+
+    ctx = MockContext(body={"analysisId": "ana_1"})
+    res = main(ctx)
+
+    assert res["status"] == 500
+    assert res["data"] == {
+        "error": "INTERNAL_ERROR",
+        "message": "An unexpected error occurred while generating the report.",
+    }
+    ctx.error.assert_called_once()
+    logged = ctx.error.call_args.args[0]
+    assert "ValueError" in logged
+    assert "unexpected parser fault" in logged
+    assert "secret_server_key_999" not in logged
+    assert "[REDACTED]" in logged
+    assert "eyJhbGciOiJIUzI1NiJ9" not in logged
+    assert "[REDACTED_JWT]" in logged
+
+
+def test_main_unauthenticated_returns_401_even_when_config_incomplete() -> None:
+    ctx = MockContext(body={"analysisId": "ana_1"}, headers={})
+    with patch.dict("os.environ", {}, clear=True):
+        res = main(ctx)
+
+    assert res["status"] == 401
+    assert res["data"]["error"] == "ACCESS_DENIED"
