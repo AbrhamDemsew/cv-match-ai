@@ -9,15 +9,14 @@ import { Brand } from './Brand'
 
 const navigation = [
   { to: '/', label: 'Overview', end: true },
-  { to: '/diagnostics', label: 'System check', end: false },
 ] as const
 
 function navLinkClasses(isActive: boolean): string {
   return [
-    'rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+    'rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors duration-150',
     isActive
-      ? 'bg-brand-50 text-brand-800 dark:bg-brand-950 dark:text-brand-300'
-      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+      ? 'bg-selected text-accent-fg font-semibold'
+      : 'text-fg-secondary hover:bg-hover hover:text-fg',
   ].join(' ')
 }
 
@@ -41,7 +40,7 @@ export function SiteHeader() {
   }, [mobileOpen])
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+    <header className="sticky top-0 z-40 border-b border-border bg-header-glass backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <Brand />
 
@@ -58,17 +57,17 @@ export function SiteHeader() {
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-2.5 md:flex">
           <ThemeToggle />
           {status === 'loading' ? (
-            <div className="h-9 w-28 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" aria-hidden="true" />
+            <div className="h-9 w-28 animate-pulse rounded-[var(--radius-control)] bg-surface-subtle" aria-hidden="true" />
           ) : isAuthenticated ? (
             <Link
               to="/dashboard"
-              className="inline-flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-100 dark:bg-brand-950 dark:text-brand-300 dark:hover:bg-brand-900"
+              className="inline-flex h-9 items-center gap-2 rounded-[var(--radius-control)] border border-accent-border bg-accent-soft px-3 text-sm font-semibold text-accent-fg transition-colors duration-150 hover:bg-selected"
             >
               <span
-                className="grid size-7 place-items-center rounded-full bg-brand-900 text-[11px] font-semibold text-white"
+                className="grid size-6 place-items-center rounded-full bg-brand-900 text-[11px] font-semibold text-white dark:bg-accent"
                 aria-hidden="true"
               >
                 {getInitials(user?.name, user?.email)}
@@ -79,11 +78,11 @@ export function SiteHeader() {
             <>
               <Link
                 to="/login"
-                className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                className="inline-flex h-9 items-center rounded-[var(--radius-control)] px-3 text-sm font-semibold text-fg-secondary transition-colors duration-150 hover:bg-hover hover:text-fg"
               >
                 Sign in
               </Link>
-              <ButtonLink to="/register" className="px-3.5 py-2">
+              <ButtonLink to="/register" size="sm" className="h-9 px-3.5 text-sm">
                 Create account
               </ButtonLink>
             </>
@@ -95,22 +94,22 @@ export function SiteHeader() {
           <button
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
-            className="grid size-10 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            className="grid size-9 cursor-pointer place-items-center rounded-[var(--radius-control)] border border-border bg-surface text-fg-secondary transition-colors duration-150 hover:bg-hover hover:text-fg"
             aria-expanded={mobileOpen}
             aria-controls="mobile-navigation"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
           >
             {mobileOpen ? (
-              <X className="size-5" aria-hidden="true" />
+              <X className="size-4.5" aria-hidden="true" />
             ) : (
-              <Menu className="size-5" aria-hidden="true" />
+              <Menu className="size-4.5" aria-hidden="true" />
             )}
           </button>
         </div>
       </div>
 
       {mobileOpen ? (
-        <div id="mobile-navigation" className="border-t border-slate-200 bg-white md:hidden dark:border-slate-800 dark:bg-slate-900">
+        <div id="mobile-navigation" className="border-t border-border bg-surface md:hidden">
           <nav
             aria-label="Mobile navigation"
             className="mx-auto max-w-6xl space-y-1 px-4 py-4 sm:px-6"
@@ -128,9 +127,9 @@ export function SiteHeader() {
             ))}
           </nav>
 
-          <div className="mx-auto max-w-6xl space-y-2 border-t border-slate-100 px-4 py-4 sm:px-6 dark:border-slate-800">
+          <div className="mx-auto max-w-6xl space-y-2 border-t border-border-subtle px-4 py-4 sm:px-6">
             {status === 'loading' ? (
-              <p className="text-sm text-slate-500">Checking your session…</p>
+              <p className="text-sm text-fg-muted">Checking your session…</p>
             ) : isAuthenticated ? (
               <ButtonLink to="/dashboard" className="w-full">
                 Open dashboard

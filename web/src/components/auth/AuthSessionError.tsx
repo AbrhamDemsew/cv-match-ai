@@ -1,9 +1,8 @@
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../common/Button'
-import { ButtonLink } from '../common/ButtonLink'
-import { Brand } from '../layout/Brand'
 import { ThemeToggle } from '../common/ThemeToggle'
+import { Brand } from '../layout/Brand'
 
 interface AuthSessionErrorProps {
   message: string
@@ -23,8 +22,8 @@ export function AuthSessionError({ message, onRetry }: AuthSessionErrorProps) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50 dark:bg-slate-950">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+      <header className="border-b border-border bg-header-glass backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Brand />
           <ThemeToggle />
@@ -32,19 +31,19 @@ export function AuthSessionError({ message, onRetry }: AuthSessionErrorProps) {
       </header>
 
       <main className="grid flex-1 place-items-center px-4 py-12">
-        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-8">
-          <span className="grid size-11 place-items-center rounded-xl bg-amber-50 text-amber-600">
+        <div className="ds-card w-full max-w-lg rounded-[var(--radius-modal)] p-7 sm:p-8">
+          <span className="grid size-11 place-items-center rounded-[var(--radius-card)] border border-status-warning-border bg-status-warning-soft text-status-warning">
             <AlertTriangle className="size-5" aria-hidden="true" />
           </span>
-          <h1 className="mt-4 text-xl font-semibold tracking-tight text-slate-950">
+          <h1 className="mt-4 text-xl font-semibold tracking-tight text-fg">
             We could not verify your session
           </h1>
-          <p className="mt-2 text-sm leading-6 text-slate-600" role="alert">
+          <p className="mt-2 text-sm leading-6 text-fg-secondary" role="alert">
             {message}
           </p>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
-            Your account has not been changed. Retry the check, or review the Appwrite
-            configuration before signing in again.
+          <p className="mt-3 text-sm leading-6 text-fg-muted">
+            Your account has not been changed. Retry the check, or inspect the system configuration
+            before signing in again.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
@@ -52,9 +51,6 @@ export function AuthSessionError({ message, onRetry }: AuthSessionErrorProps) {
               <RefreshCw className="size-4" aria-hidden="true" />
               Retry session check
             </Button>
-            <ButtonLink to="/diagnostics" variant="secondary">
-              System check
-            </ButtonLink>
           </div>
         </div>
       </main>

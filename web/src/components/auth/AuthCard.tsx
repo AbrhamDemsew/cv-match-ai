@@ -13,19 +13,19 @@ export function AuthCard({ title, description, children, footer }: AuthCardProps
   return (
     <section
       aria-labelledby={titleId}
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8"
+      className="ds-card rounded-[var(--radius-modal)] p-6 sm:p-8"
     >
       <h1
         id={titleId}
-        className="text-2xl font-semibold tracking-tight text-slate-950 text-balance"
+        className="text-2xl font-semibold tracking-tight text-fg text-balance"
       >
         {title}
       </h1>
-      <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+      <p className="mt-1.5 text-sm leading-6 text-fg-muted">{description}</p>
 
       <div className="mt-6">{children}</div>
 
-      {footer ? <div className="mt-6 border-t border-slate-100 pt-5">{footer}</div> : null}
+      {footer ? <div className="mt-6 border-t border-border-subtle pt-5">{footer}</div> : null}
     </section>
   )
 }

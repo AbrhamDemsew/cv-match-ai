@@ -14,18 +14,30 @@ import {
 import { Link } from 'react-router-dom'
 import { ButtonLink } from '../../components/common/ButtonLink'
 import { PageHeader } from '../../components/common/PageHeader'
-import { StatusBadge } from '../../components/common/StatusBadge'
+import { StatusBadge, type StatusTone } from '../../components/common/StatusBadge'
 import { DataConfigurationNotice } from '../../components/data/DataConfigurationNotice'
 import { FormAlert } from '../../components/forms/FormAlert'
+import { useAnalyses } from '../../hooks/use-analyses'
 import { useAuth } from '../../hooks/use-auth'
 import { useJobs } from '../../hooks/use-jobs'
 import { usePageTitle } from '../../hooks/use-page-title'
 import { useProfile } from '../../hooks/use-profile'
 import { useResumes } from '../../hooks/use-resumes'
-import { useAnalyses } from '../../hooks/use-analyses'
 import { DATA_LIST_LIMIT } from '../../lib/data-constants'
 import { environment } from '../../lib/env'
+import { formatDateTime } from '../../utils/format'
 import { getInitials } from '../../utils/user'
+
+function analysisStatusTone(status: string): StatusTone {
+  switch (status) {
+    case 'completed':
+      return 'success'
+    case 'failed':
+      return 'danger'
+    default:
+      return 'warning'
+  }
+}
 
 export function DashboardPage() {
   usePageTitle('Dashboard')
@@ -58,6 +70,7 @@ export function DashboardPage() {
 
   const displayName = profile?.displayName || user?.name.trim() || user?.email || 'there'
   const firstName = displayName.split(/\s+/)[0] || 'there'
+
   const resumeCount = !environment.isDataConfigured
     ? '—'
     : resumesLoading
@@ -85,6 +98,7 @@ export function DashboardPage() {
         : analyses.length >= DATA_LIST_LIMIT
           ? `${DATA_LIST_LIMIT}+`
           : String(analyses.length)
+
   const workspaceError = profileError
     ? profileErrorMessage
     : resumesError
@@ -94,6 +108,7 @@ export function DashboardPage() {
         : analysesError
           ? analysesErrorMessage
           : null
+
   const profileStatus = !environment.isDataConfigured
     ? 'Not configured'
     : profileError
@@ -104,17 +119,21 @@ export function DashboardPage() {
           ? 'Saved'
           : 'Not created'
 
+  const resumeMap = new Map(resumes.map((r) => [r.id, r]))
+  const jobMap = new Map(jobs.map((j) => [j.id, j]))
+  const recentAnalyses = analyses.slice(0, 4)
+
   return (
-    <div>
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Dashboard"
+        eyebrow="Workspace overview"
         title={`Welcome back, ${firstName}.`}
-        description="Your private CV library, saved job opportunities, and AI-powered compatibility analyses are ready."
+        description="Manage your private CV library, structure role requirements, and review evidence-based compatibility analyses."
         actions={
           <>
             <ButtonLink to="/analyses/new">
               <Sparkles className="size-4" aria-hidden="true" />
-              Analyze CV
+              Run analysis
             </ButtonLink>
             <ButtonLink to="/resumes/new" variant="secondary">
               <UploadCloud className="size-4" aria-hidden="true" />
@@ -128,226 +147,290 @@ export function DashboardPage() {
         }
       />
 
-      <div className="mt-8 space-y-6">
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
 
-        {environment.isDataConfigured && workspaceError ? (
-          <FormAlert tone="error" title="Some workspace data could not be loaded">
-            {workspaceError} Open the relevant workspace page or the system check for more detail.
-          </FormAlert>
-        ) : null}
+      {environment.isDataConfigured && workspaceError ? (
+        <FormAlert tone="error" title="Some workspace data could not be loaded">
+          {workspaceError} Open the relevant workspace page to retry.
+        </FormAlert>
+      ) : null}
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
-          <div className="space-y-6">
-            <section
-              aria-labelledby="workspace-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-            >
-              <h2
-                id="workspace-heading"
-                className="text-lg font-semibold tracking-tight text-slate-950"
-              >
-                Workspace
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                Counts come from your persisted Appwrite records. No scores or results are
-                fabricated.
-              </p>
+      {/* Summary Bar */}
+      <section aria-labelledby="workspace-summary-heading">
+        <h2 id="workspace-summary-heading" className="sr-only">
+          Workspace summary
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Link
+            to="/resumes"
+            className="group ds-card-interactive flex flex-col justify-between p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+                <FileText className="size-4.5" aria-hidden="true" />
+              </span>
+              <span className="ds-tabular text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                {resumeCount}
+              </span>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+              <span className="text-sm font-semibold text-fg">Private CVs</span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-fg-muted transition-colors group-hover:text-accent-fg">
+                Library
+                <ArrowRight
+                  className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </span>
+            </div>
+          </Link>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                <Link
-                  to="/resumes"
-                  className="group rounded-xl border border-slate-200 bg-slate-50 p-5 transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-white text-brand-700 ring-1 ring-slate-200">
-                      <FileText className="size-5" aria-hidden="true" />
-                    </span>
-                    <span className="text-3xl font-semibold tracking-tight text-slate-950">
-                      {resumeCount}
-                    </span>
-                  </div>
-                  <p className="mt-4 text-sm font-semibold text-slate-900">Private CVs</p>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
-                    Open CV library
-                    <ArrowRight
-                      className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </p>
-                </Link>
+          <Link
+            to="/jobs"
+            className="group ds-card-interactive flex flex-col justify-between p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+                <BriefcaseBusiness className="size-4.5" aria-hidden="true" />
+              </span>
+              <span className="ds-tabular text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                {jobCount}
+              </span>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+              <span className="text-sm font-semibold text-fg">Saved jobs</span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-fg-muted transition-colors group-hover:text-accent-fg">
+                Opportunities
+                <ArrowRight
+                  className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </span>
+            </div>
+          </Link>
 
-                <Link
-                  to="/jobs"
-                  className="group rounded-xl border border-slate-200 bg-slate-50 p-5 transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-white text-brand-700 ring-1 ring-slate-200">
-                      <BriefcaseBusiness className="size-5" aria-hidden="true" />
-                    </span>
-                    <span className="text-3xl font-semibold tracking-tight text-slate-950">
-                      {jobCount}
-                    </span>
-                  </div>
-                  <p className="mt-4 text-sm font-semibold text-slate-900">Saved jobs</p>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
-                    Open job opportunities
-                    <ArrowRight
-                      className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </p>
-                </Link>
+          <Link
+            to="/analyses"
+            className="group ds-card-interactive flex flex-col justify-between p-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="grid size-9 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+                <BarChart3 className="size-4.5" aria-hidden="true" />
+              </span>
+              <span className="ds-tabular text-2xl font-semibold tracking-tight text-fg sm:text-3xl">
+                {analysisCount}
+              </span>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+              <span className="text-sm font-semibold text-fg">CV analyses</span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-fg-muted transition-colors group-hover:text-accent-fg">
+                History
+                <ArrowRight
+                  className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </span>
+            </div>
+          </Link>
+        </div>
+      </section>
 
-                <Link
-                  to="/analyses"
-                  className="group rounded-xl border border-slate-200 bg-slate-50 p-5 transition-colors hover:border-brand-300 hover:bg-brand-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="grid size-10 place-items-center rounded-xl bg-white text-brand-700 ring-1 ring-slate-200">
-                      <BarChart3 className="size-5" aria-hidden="true" />
-                    </span>
-                    <span className="text-3xl font-semibold tracking-tight text-slate-950">
-                      {analysisCount}
-                    </span>
-                  </div>
-                  <p className="mt-4 text-sm font-semibold text-slate-900">CV Analyses</p>
-                  <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
-                    View results
-                    <ArrowRight
-                      className="size-3.5 transition-transform group-hover:translate-x-0.5"
-                      aria-hidden="true"
-                    />
-                  </p>
-                </Link>
-              </div>
-
-              <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50/50 p-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <Sparkles className="mt-0.5 size-5 shrink-0 text-brand-700" aria-hidden="true" />
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">Run an AI-Powered Analysis</p>
-                    <p className="mt-1 text-xs leading-5 text-slate-600">
-                      Evaluate candidates with deterministic scoring, category breakdowns, and ATS readiness checks.
-                    </p>
-                  </div>
-                </div>
-                <ButtonLink to="/analyses/new" className="text-xs">
-                  Start Analysis
-                </ButtonLink>
-              </div>
-            </section>
-
-            <section
-              aria-labelledby="reports-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2
-                    id="reports-heading"
-                    className="text-lg font-semibold tracking-tight text-slate-950"
-                  >
-                    Downloadable PDF reports
-                  </h2>
-                  <p className="mt-1 text-sm leading-6 text-slate-600">
-                    Export explainable compatibility scores, category breakdowns, requirement
-                    evidence, and prioritized recommendations directly from completed analyses.
-                  </p>
-                </div>
-                <ButtonLink to="/reports" variant="secondary" className="text-xs">
-                  Open PDF Reports
-                </ButtonLink>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <ShieldCheck className="mt-0.5 size-4.5 shrink-0 text-emerald-600" aria-hidden="true" />
-                <p className="max-w-3xl text-xs leading-5 text-slate-600">
-                  Route guards are not the security boundary. CVs, jobs, analyses, and generated PDF
-                  reports are protected by Appwrite table and storage permissions, with owner
-                  metadata verified in both backend Functions and the browser layer.
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.85fr)]">
+        {/* Main Column */}
+        <div className="space-y-6">
+          <section aria-labelledby="recent-analyses-heading" className="ds-card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+              <div>
+                <h2 id="recent-analyses-heading" className="text-base font-semibold text-fg">
+                  Recent analyses
+                </h2>
+                <p className="mt-0.5 text-xs text-fg-muted">
+                  Latest compatibility evaluations from your account history.
                 </p>
               </div>
-            </section>
-          </div>
+              <ButtonLink to="/analyses" variant="ghost" size="sm">
+                View all
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </ButtonLink>
+            </div>
 
-          <aside className="space-y-6">
-            <section
-              aria-labelledby="account-heading"
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h2
-                  id="account-heading"
-                  className="text-lg font-semibold tracking-tight text-slate-950"
-                >
-                  Your account
-                </h2>
-                <StatusBadge tone="success">Signed in</StatusBadge>
+            {analysesLoading ? (
+              <div className="space-y-3 p-5 sm:p-6" aria-busy="true">
+                {Array.from({ length: 3 }, (_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-12 animate-pulse rounded-[var(--radius-control)] bg-surface-subtle"
+                  />
+                ))}
               </div>
-
-              <div className="mt-5 flex items-center gap-3">
-                <span
-                  className="grid size-12 shrink-0 place-items-center rounded-full bg-brand-900 text-sm font-semibold text-white"
-                  aria-hidden="true"
-                >
-                  {getInitials(displayName, user?.email)}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-950">{displayName}</p>
-                  <p className="truncate text-xs text-slate-500">{user?.email}</p>
+            ) : recentAnalyses.length === 0 ? (
+              <div className="px-5 py-10 text-center sm:px-6">
+                <p className="text-sm font-medium text-fg">No analyses run yet</p>
+                <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-fg-muted">
+                  Select a CV and a saved job description to evaluate requirement evidence, ATS
+                  readiness, and category scores.
+                </p>
+                <div className="mt-4">
+                  <ButtonLink to="/analyses/new" size="sm">
+                    <Sparkles className="size-3.5" aria-hidden="true" />
+                    Start first analysis
+                  </ButtonLink>
                 </div>
               </div>
+            ) : (
+              <ul className="divide-y divide-border-subtle">
+                {recentAnalyses.map((analysis) => {
+                  const resume = resumeMap.get(analysis.resumeId)
+                  const job = jobMap.get(analysis.jobId)
 
-              <dl className="mt-5 divide-y divide-slate-100 border-t border-slate-100">
-                <div className="flex items-center justify-between gap-3 py-3">
-                  <dt className="text-sm text-slate-500">Email status</dt>
-                  <dd>
-                    <StatusBadge tone={user?.emailVerification ? 'success' : 'warning'}>
-                      {user?.emailVerification ? 'Verified' : 'Not verified'}
-                    </StatusBadge>
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-3 py-3">
-                  <dt className="text-sm text-slate-500">Profile record</dt>
-                  <dd className="text-sm font-medium text-slate-900">{profileStatus}</dd>
-                </div>
-              </dl>
+                  return (
+                    <li key={analysis.id}>
+                      <Link
+                        to={`/analyses/${analysis.id}`}
+                        className="group flex flex-col gap-3 px-5 py-4 transition-colors duration-150 hover:bg-hover sm:flex-row sm:items-center sm:justify-between sm:px-6"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusBadge tone={analysisStatusTone(analysis.status)} showIcon>
+                              {analysis.status}
+                            </StatusBadge>
+                            <span className="text-xs text-fg-muted">
+                              {formatDateTime(analysis.createdAt)}
+                            </span>
+                          </div>
+                          <p className="truncate text-sm font-semibold text-fg group-hover:text-accent-fg">
+                            {resume
+                              ? resume.originalFilename
+                              : `CV ${analysis.resumeId.slice(0, 8)}`}
+                          </p>
+                          <p className="truncate text-xs text-fg-muted">
+                            {job ? job.title : `Job ${analysis.jobId.slice(0, 8)}`}
+                            {job?.companyName ? ` · ${job.companyName}` : ''}
+                          </p>
+                        </div>
 
-              <Link
-                to="/settings"
-                className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-              >
-                <UserRound className="size-4" aria-hidden="true" />
-                Profile settings
-              </Link>
-            </section>
-
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-950">
-                <LockKeyhole className="size-4 text-slate-500" aria-hidden="true" />
-                Privacy by default
-              </h2>
-              <ul className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
-                <li>CV files and generated reports live in private buckets.</li>
-                <li>Rows grant access only to the authenticated owner.</li>
-                <li>No public file URL is created or displayed.</li>
-                <li>Report downloads use short-lived authenticated JWT requests.</li>
+                        <div className="flex shrink-0 items-center gap-5">
+                          {analysis.status === 'completed' ? (
+                            <div className="ds-tabular flex items-center gap-4 text-right">
+                              <div>
+                                <div className="text-[11px] font-medium text-fg-muted">
+                                  Match
+                                </div>
+                                <div className="text-sm font-semibold text-fg">
+                                  {analysis.compatibilityScore !== null
+                                    ? `${analysis.compatibilityScore}%`
+                                    : '–'}
+                                </div>
+                              </div>
+                              <div>
+                                <div className="text-[11px] font-medium text-fg-muted">ATS</div>
+                                <div className="text-sm font-semibold text-fg">
+                                  {analysis.atsScore !== null ? `${analysis.atsScore}%` : '–'}
+                                </div>
+                              </div>
+                            </div>
+                          ) : null}
+                          <ArrowRight
+                            className="size-4 text-fg-disabled transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-fg"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </Link>
+                    </li>
+                  )
+                })}
               </ul>
-            </section>
+            )}
+          </section>
 
-            <Link
-              to="/diagnostics"
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-            >
-              <span className="flex items-center gap-2">
-                <FileSearch className="size-4 text-slate-500" aria-hidden="true" />
-                Run system check
-              </span>
-              <ArrowRight className="size-4 text-slate-400" aria-hidden="true" />
-            </Link>
-          </aside>
+          <section aria-labelledby="reports-heading" className="ds-card p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-xl">
+                <h2 id="reports-heading" className="text-base font-semibold text-fg">
+                  Explainable PDF reports
+                </h2>
+                <p className="mt-1 text-sm leading-6 text-fg-muted">
+                  Export structured compatibility summaries, category breakdowns, quoted CV
+                  evidence, and prioritized next steps from any completed analysis.
+                </p>
+              </div>
+              <ButtonLink to="/reports" variant="secondary" size="sm">
+                <FileSearch className="size-3.5" aria-hidden="true" />
+                Open PDF reports
+              </ButtonLink>
+            </div>
+
+            <div className="mt-4 flex items-start gap-2.5 border-t border-border-subtle pt-4 text-xs leading-5 text-fg-muted">
+              <ShieldCheck
+                className="mt-0.5 size-4 shrink-0 text-status-success"
+                aria-hidden="true"
+              />
+              <p>
+                Compatibility metrics reflect verified evidence in your CV against stated
+                job requirements — never a prediction of hiring outcomes.
+              </p>
+            </div>
+          </section>
         </div>
+
+        {/* Right Sidebar Info Column */}
+        <aside className="space-y-6">
+          <section aria-labelledby="account-heading" className="ds-card p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="account-heading" className="text-base font-semibold text-fg">
+                Account
+              </h2>
+              <StatusBadge tone="success" showIcon>
+                Signed in
+              </StatusBadge>
+            </div>
+
+            <div className="mt-4 flex items-center gap-3">
+              <span
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-900 text-sm font-semibold text-white dark:bg-accent"
+                aria-hidden="true"
+              >
+                {getInitials(displayName, user?.email)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-fg">{displayName}</p>
+                <p className="truncate text-xs text-fg-muted">{user?.email}</p>
+              </div>
+            </div>
+
+            <dl className="mt-5 divide-y divide-border-subtle border-t border-border-subtle">
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="text-xs font-medium text-fg-muted">Email status</dt>
+                <dd>
+                  <StatusBadge tone={user?.emailVerification ? 'success' : 'warning'} showIcon>
+                    {user?.emailVerification ? 'Verified' : 'Unverified'}
+                  </StatusBadge>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 py-3">
+                <dt className="text-xs font-medium text-fg-muted">Profile record</dt>
+                <dd className="text-xs font-semibold text-fg">{profileStatus}</dd>
+              </div>
+            </dl>
+
+            <ButtonLink to="/settings" variant="secondary" size="sm" className="mt-2 w-full">
+              <UserRound className="size-3.5" aria-hidden="true" />
+              Profile &amp; settings
+            </ButtonLink>
+          </section>
+
+          <section className="ds-card p-5 sm:p-6">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
+              <LockKeyhole className="size-4 text-fg-muted" aria-hidden="true" />
+              Data privacy
+            </h2>
+            <ul className="mt-3 space-y-2 text-xs leading-5 text-fg-muted">
+              <li>CV PDFs and generated reports are stored in private buckets.</li>
+              <li>Database rows grant access exclusively to the authenticated owner.</li>
+              <li>Analysis and PDF generation run inside authenticated server functions.</li>
+            </ul>
+          </section>
+        </aside>
       </div>
     </div>
   )

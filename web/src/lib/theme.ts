@@ -51,6 +51,10 @@ export function applyTheme(theme: ThemeMode): 'light' | 'dark' {
       document.documentElement.classList.remove('dark')
     }
     document.documentElement.setAttribute('data-theme', resolved)
+    const metaTheme = document.querySelector('meta[name="theme-color"]')
+    if (metaTheme) {
+      metaTheme.setAttribute('content', resolved === 'dark' ? '#0B0F14' : '#FFFFFF')
+    }
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('cvmatch-theme-change', { detail: theme }))

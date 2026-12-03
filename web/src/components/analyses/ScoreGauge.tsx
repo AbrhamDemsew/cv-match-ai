@@ -14,29 +14,24 @@ export function ScoreGauge({
   const hasScore = typeof score === 'number' && !Number.isNaN(score)
   const safeScore = hasScore ? Math.max(0, Math.min(100, score)) : 0
 
-  let strokeColor = '#94a3b8' // slate-400
-  let textColor = 'text-slate-500'
-  let bgColor = 'text-slate-100'
+  let strokeColor = 'var(--chart-axis)'
+  let textColorClass = 'text-fg-muted'
 
   if (hasScore) {
     if (safeScore >= 80) {
-      strokeColor = '#059669' // emerald-600
-      textColor = 'text-emerald-700'
-      bgColor = 'text-emerald-50'
+      strokeColor = 'var(--status-success-solid)'
+      textColorClass = 'text-status-success'
     } else if (safeScore >= 60) {
-      strokeColor = '#d97706' // amber-600
-      textColor = 'text-amber-700'
-      bgColor = 'text-amber-50'
+      strokeColor = 'var(--status-warning-solid)'
+      textColorClass = 'text-status-warning'
     } else {
-      strokeColor = '#e11d48' // rose-600
-      textColor = 'text-rose-700'
-      bgColor = 'text-rose-50'
+      strokeColor = 'var(--status-danger-solid)'
+      textColorClass = 'text-status-danger'
     }
   }
 
-  // Dimensions
-  const dim = size === 'sm' ? 100 : size === 'lg' ? 180 : 140
-  const strokeWidth = size === 'sm' ? 8 : size === 'lg' ? 14 : 10
+  const dim = size === 'sm' ? 100 : size === 'lg' ? 176 : 136
+  const strokeWidth = size === 'sm' ? 8 : size === 'lg' ? 13 : 10
   const radius = (dim - strokeWidth * 2) / 2
   const circumference = 2 * Math.PI * radius
   const strokeDashoffset = circumference - (safeScore / 100) * circumference
@@ -44,15 +39,20 @@ export function ScoreGauge({
   return (
     <div className="flex flex-col items-center justify-center text-center">
       <div className="relative inline-flex items-center justify-center">
-        <svg width={dim} height={dim} className="-rotate-90">
+        <svg
+          width={dim}
+          height={dim}
+          className="-rotate-90"
+          role="img"
+          aria-label={`${label}: ${hasScore ? `${safeScore}%` : 'unavailable'}`}
+        >
           <circle
             cx={dim / 2}
             cy={dim / 2}
             r={radius}
             fill="transparent"
-            stroke="currentColor"
+            stroke="var(--chart-track)"
             strokeWidth={strokeWidth}
-            className={bgColor}
           />
           <circle
             cx={dim / 2}
@@ -69,16 +69,16 @@ export function ScoreGauge({
         </svg>
         <div className="absolute flex flex-col items-center justify-center">
           <span
-            className={`font-bold tracking-tight ${
+            className={`ds-tabular font-bold tracking-tight ${
               size === 'sm' ? 'text-xl' : size === 'lg' ? 'text-4xl' : 'text-3xl'
-            } ${textColor}`}
+            } ${textColorClass}`}
           >
             {hasScore ? `${safeScore}%` : '–'}
           </span>
         </div>
       </div>
-      <div className="mt-2 text-sm font-semibold text-slate-800">{label}</div>
-      {subtitle ? <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p> : null}
+      <div className="mt-2.5 text-sm font-semibold text-fg">{label}</div>
+      {subtitle ? <p className="mt-0.5 text-xs text-fg-muted">{subtitle}</p> : null}
     </div>
   )
 }

@@ -62,10 +62,10 @@ export function ResetPasswordPage() {
         title="Recovery link required"
         description="This page needs a valid recovery link from your email."
         footer={
-          <p className="text-center text-sm text-slate-600">
+          <p className="text-center text-sm text-fg-muted">
             <Link
               to="/forgot-password"
-              className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+              className="font-semibold text-accent-fg underline-offset-2 hover:underline"
             >
               Request a new recovery link
             </Link>
@@ -85,10 +85,10 @@ export function ResetPasswordPage() {
       title="Set a new password"
       description="Choose a new password for your CVMatch AI account."
       footer={
-        <p className="text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-fg-muted">
           <Link
             to="/login"
-            className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+            className="font-semibold text-accent-fg underline-offset-2 hover:underline"
           >
             Back to sign in
           </Link>
@@ -130,7 +130,7 @@ export function ResetPasswordPage() {
         </Button>
       </form>
 
-      <p className="mt-4 text-xs leading-5 text-slate-500">
+      <p className="mt-4 text-xs leading-5 text-fg-muted">
         Recovery links expire after one hour and can be used only once.
       </p>
     </AuthCard>

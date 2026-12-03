@@ -52,11 +52,11 @@ export function ForgotPasswordPage() {
       title="Reset your password"
       description="Enter your account email and we will send a password recovery link."
       footer={
-        <p className="text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-fg-muted">
           Remembered your password?{' '}
           <Link
             to="/login"
-            className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+            className="font-semibold text-accent-fg underline-offset-2 hover:underline"
           >
             Back to sign in
           </Link>
@@ -97,7 +97,7 @@ export function ForgotPasswordPage() {
         </Button>
       </form>
 
-      <p className="mt-4 text-xs leading-5 text-slate-500">
+      <p className="mt-4 text-xs leading-5 text-fg-muted">
         For privacy, we show the same confirmation whether or not an account exists for the email.
       </p>
     </AuthCard>

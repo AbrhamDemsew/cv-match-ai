@@ -24,68 +24,79 @@ export function CategoryBreakdownChart({ breakdown }: CategoryBreakdownChartProp
   }))
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+    <section className="ds-card p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">
-            Category-Level Breakdown
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Deterministic points earned across standard evaluation categories (sum = 100 max pts).
+          <h3 className="text-base font-semibold text-fg">Category-Level Breakdown</h3>
+          <p className="mt-0.5 text-xs text-fg-muted">
+            Deterministic points earned across evaluation categories (100 max points).
           </p>
         </div>
         {breakdown.isSparseJob ? (
-          <StatusBadge tone="warning">
-            Sparse Job Profile ({breakdown.activeCategories.length}/6 categories)
+          <StatusBadge tone="warning" showIcon>
+            Sparse Profile ({breakdown.activeCategories.length}/6 categories)
           </StatusBadge>
         ) : (
-          <StatusBadge tone="success">Standard Profile</StatusBadge>
+          <StatusBadge tone="success" showIcon>
+            Standard Profile
+          </StatusBadge>
         )}
       </div>
 
       {breakdown.isSparseJob ? (
-        <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 border border-amber-200/60">
-          <strong>Note:</strong> This job has fewer than 3 active requirement categories or under 60 evaluable weight points. Missing categories contribute 0 points to prevent artificial score inflation.
+        <div className="mt-4 rounded-[var(--radius-control)] border border-status-warning-border bg-status-warning-soft p-3 text-xs leading-5 text-status-warning">
+          <strong>Note:</strong> This role has fewer than 3 active requirement categories or under
+          60 evaluable weight points. Missing categories contribute 0 points to avoid score inflation.
         </div>
       ) : null}
 
-      {/* Visual Chart */}
-      <div className="mt-5 h-64 w-full">
+      <div className="mt-5 h-64 w-full min-w-0">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={chartData}
             layout="vertical"
-            margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
+            margin={{ top: 4, right: 16, left: 0, bottom: 4 }}
           >
-            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
+            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--chart-grid)" />
             <XAxis
               type="number"
               domain={[0, 30]}
-              tick={{ fontSize: 11, fill: '#64748b' }}
-              axisLine={{ stroke: '#cbd5e1' }}
+              tick={{ fontSize: 11, fill: 'var(--chart-tick)' }}
+              axisLine={{ stroke: 'var(--chart-axis)' }}
+              tickLine={{ stroke: 'var(--chart-axis)' }}
             />
             <YAxis
               type="category"
               dataKey="name"
-              tick={{ fontSize: 11, fill: '#334155' }}
-              axisLine={{ stroke: '#cbd5e1' }}
-              width={160}
+              tick={{ fontSize: 11, fill: 'var(--chart-tick-strong)' }}
+              axisLine={{ stroke: 'var(--chart-axis)' }}
+              tickLine={false}
+              width={118}
             />
             <Tooltip
+              cursor={{ fill: 'var(--bg-hover)', opacity: 0.45 }}
               formatter={(value, name) => [
                 `${value} pts`,
                 name === 'achieved' ? 'Points Earned' : 'Max Possible',
               ]}
               contentStyle={{
-                backgroundColor: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: '0.5rem',
+                backgroundColor: 'var(--chart-tooltip-bg)',
+                border: '1px solid var(--chart-tooltip-border)',
+                borderRadius: 'var(--radius-control)',
+                color: 'var(--text-primary)',
                 fontSize: '12px',
+                boxShadow: 'var(--shadow-elevated)',
               }}
+              labelStyle={{
+                color: 'var(--text-secondary)',
+                fontWeight: 600,
+                marginBottom: '2px',
+              }}
+              itemStyle={{ color: 'var(--text-primary)' }}
             />
             <Bar
               dataKey="achieved"
-              fill="#2563eb"
+              fill="var(--chart-bar)"
               radius={[0, 4, 4, 0]}
               barSize={16}
               name="Points Earned"
@@ -94,26 +105,25 @@ export function CategoryBreakdownChart({ breakdown }: CategoryBreakdownChartProp
         </ResponsiveContainer>
       </div>
 
-      {/* Category List Details */}
-      <div className="mt-6 space-y-3 divide-y divide-slate-100">
+      <div className="mt-6 space-y-3 divide-y divide-border-subtle border-t border-border-subtle pt-4">
         {breakdown.categoryScores.map((cat) => (
           <div key={cat.category} className="pt-3 first:pt-0">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-800">{cat.displayName}</span>
-              <span className="font-semibold text-slate-900">
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span className="font-medium text-fg-secondary">{cat.displayName}</span>
+              <span className="ds-tabular font-semibold text-fg">
                 {cat.achieved} / {cat.maxPossible} pts ({cat.percentage}%)
               </span>
             </div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${
                   !cat.isActive
-                    ? 'bg-slate-300'
+                    ? 'bg-border-control'
                     : cat.percentage >= 75
-                      ? 'bg-emerald-500'
+                      ? 'bg-status-success-solid'
                       : cat.percentage >= 50
-                        ? 'bg-blue-500'
-                        : 'bg-amber-500'
+                        ? 'bg-accent'
+                        : 'bg-status-warning-solid'
                 }`}
                 style={{ width: `${Math.min(100, (cat.achieved / cat.maxPossible) * 100)}%` }}
               />
@@ -121,6 +131,6 @@ export function CategoryBreakdownChart({ breakdown }: CategoryBreakdownChartProp
           </div>
         ))}
       </div>
-    </div>
+    </section>
   )
 }

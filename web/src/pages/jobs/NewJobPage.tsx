@@ -1,14 +1,15 @@
 import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { ButtonLink } from '../../components/common/ButtonLink'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataConfigurationNotice } from '../../components/data/DataConfigurationNotice'
 import { JobForm } from '../../components/jobs/JobForm'
 import { useCreateJob } from '../../hooks/use-jobs'
 import { usePageTitle } from '../../hooks/use-page-title'
-import { emptyJobFormValues, toJobInput } from '../../lib/job-input'
-import { environment } from '../../lib/env'
 import { getDataErrorMessage } from '../../lib/data-errors'
+import { environment } from '../../lib/env'
+import { emptyJobFormValues, toJobInput } from '../../lib/job-input'
 import type { JobFormValues } from '../../lib/validation/jobs'
 
 export function NewJobPage() {
@@ -31,34 +32,33 @@ export function NewJobPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+    <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
+        breadcrumbs={[
+          { label: 'Job opportunities', to: '/jobs' },
+          { label: 'Add job' },
+        ]}
         eyebrow="Job opportunities"
         title="Add a job"
-        description="Save the description and the requirements you want to compare against. Nothing is sent to Gemini in this phase."
+        description="Save the role description and weighted requirements you want to evaluate CVs against."
         actions={
-          <Link
-            to="/jobs"
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
-          >
+          <ButtonLink to="/jobs" variant="ghost" size="sm">
             <ArrowLeft className="size-4" aria-hidden="true" />
             Back to jobs
-          </Link>
+          </ButtonLink>
         }
       />
 
-      <div className="mt-8 space-y-5">
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
-        {environment.isDataConfigured ? (
-          <JobForm
-            initialValues={emptyJobFormValues}
-            submitLabel="Create job"
-            isSubmitting={isCreating}
-            submitError={submitError}
-            onSubmit={handleSubmit}
-          />
-        ) : null}
-      </div>
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {environment.isDataConfigured ? (
+        <JobForm
+          initialValues={emptyJobFormValues}
+          submitLabel="Create job"
+          isSubmitting={isCreating}
+          submitError={submitError}
+          onSubmit={handleSubmit}
+        />
+      ) : null}
     </div>
   )
 }

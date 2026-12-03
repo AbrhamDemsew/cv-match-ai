@@ -1,6 +1,6 @@
+import { AlertCircle, Clock, Loader2, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Loader2, Clock, ShieldCheck, Sparkles, AlertCircle } from 'lucide-react'
 
 interface AnalysisStatusPollerProps {
   startedAt?: string
@@ -19,68 +19,74 @@ export function AnalysisStatusPoller({ startedAt }: AnalysisStatusPollerProps) {
     return () => clearInterval(interval)
   }, [startedAt])
 
-  let stage = 'Reading and extracting CV PDF...'
+  let stage = 'Reading and extracting CV PDF…'
   let stagePercent = 25
   if (secondsElapsed > 25) {
-    stage = 'Finalizing deterministic score calculations & ATS evaluation...'
+    stage = 'Finalizing deterministic score calculations and ATS evaluation…'
     stagePercent = 85
   } else if (secondsElapsed > 8) {
-    stage = 'Analyzing requirement matches against job specifications...'
+    stage = 'Evaluating requirement matches against job specifications…'
     stagePercent = 55
   }
 
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-      <div className="relative mx-auto flex size-20 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
-        <Loader2 className="size-10 animate-spin text-brand-700" />
-        <Sparkles className="absolute -top-1 -right-1 size-5 text-amber-500 animate-pulse" />
+    <div className="ds-card mx-auto max-w-lg p-7 text-center sm:p-8">
+      <div className="mx-auto flex size-16 items-center justify-center rounded-[var(--radius-modal)] border border-accent-border bg-accent-soft text-accent-fg">
+        <Loader2 className="size-8 animate-spin" aria-hidden="true" />
       </div>
 
-      <h2 className="mt-5 text-xl font-bold tracking-tight text-slate-900">
-        Analysis in Progress
+      <h2 className="mt-5 text-xl font-semibold tracking-tight text-fg">
+        Analysis in progress
       </h2>
-      <p className="mt-2 text-sm text-slate-600">
-        Google Gemini and our deterministic scoring engine are evaluating your CV against the job requirements.
+      <p className="mt-2 text-sm leading-6 text-fg-muted">
+        Evaluating extracted CV evidence against your role requirements and computing category scores.
       </p>
 
-      {/* Progress Bar & Stage */}
-      <div className="mt-6 rounded-xl bg-slate-50 p-4 border border-slate-100">
-        <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+      <div className="ds-well mt-6 p-4 text-left">
+        <div className="flex items-center justify-between gap-2 text-xs font-medium text-fg">
           <span>{stage}</span>
-          <span className="flex items-center gap-1 text-slate-500 font-mono">
-            <Clock className="size-3.5" />
+          <span className="ds-tabular flex shrink-0 items-center gap-1 font-mono text-fg-muted">
+            <Clock className="size-3.5" aria-hidden="true" />
             {secondsElapsed}s
           </span>
         </div>
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+        <div
+          role="progressbar"
+          aria-label="Analysis progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={stagePercent}
+          className="mt-3 h-2 w-full overflow-hidden rounded-full bg-hover"
+        >
           <div
-            className="h-full rounded-full bg-brand-600 transition-all duration-700"
+            className="h-full rounded-full bg-accent transition-[width] duration-700"
             style={{ width: `${stagePercent}%` }}
           />
         </div>
       </div>
 
-      {secondsElapsed > 120 && (
-        <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-left text-xs text-amber-900">
+      {secondsElapsed > 120 ? (
+        <div className="mt-5 rounded-[var(--radius-card)] border border-status-warning-border bg-status-warning-soft p-4 text-left text-xs text-status-warning">
           <div className="flex items-start gap-2.5">
-            <AlertCircle className="size-4 shrink-0 text-amber-600 mt-0.5" />
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div>
-              <p className="font-semibold text-amber-900">Taking longer than expected?</p>
-              <p className="mt-1 text-amber-800 leading-relaxed">
-                Background processing is still continuing safely on the server. You can keep this page open, or view your ongoing and completed evaluations on the{' '}
-                <Link to="/analyses" className="font-semibold text-brand-700 underline hover:text-brand-800">
-                  Analyses
-                </Link>{' '}
-                page.
+              <p className="font-semibold">Taking longer than expected?</p>
+              <p className="mt-1 leading-5">
+                Server-side processing is still continuing safely. You can keep this page open or
+                return to{' '}
+                <Link to="/analyses" className="font-semibold underline hover:no-underline">
+                  CV analyses
+                </Link>
+                .
               </p>
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
-      <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-slate-500">
-        <ShieldCheck className="size-4 text-emerald-600" />
-        <span>Safe server-side execution. If you refresh, results will appear in your history.</span>
+      <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-fg-muted">
+        <ShieldCheck className="size-4 shrink-0 text-status-success" aria-hidden="true" />
+        <span>Results persist automatically in your workspace history.</span>
       </div>
     </div>
   )

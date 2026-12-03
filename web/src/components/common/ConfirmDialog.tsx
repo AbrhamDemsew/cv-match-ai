@@ -102,7 +102,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !isPending) {
           onCancel()
@@ -115,17 +115,17 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+        className="w-full max-w-md rounded-[var(--radius-modal)] border border-border bg-surface p-6 shadow-[var(--shadow-modal)]"
       >
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600">
+        <div className="flex items-start gap-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-card)] border border-status-danger-border bg-status-danger-soft text-status-danger">
             <AlertTriangle className="size-5" aria-hidden="true" />
           </span>
-          <div>
-            <h2 id={titleId} className="text-lg font-semibold tracking-tight text-slate-950">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-semibold tracking-tight text-fg">
               {title}
             </h2>
-            <p id={descriptionId} className="mt-2 text-sm leading-6 text-slate-600">
+            <p id={descriptionId} className="mt-1.5 text-sm leading-6 text-fg-muted">
               {description}
             </p>
           </div>
@@ -139,16 +139,15 @@ export function ConfirmDialog({
           </div>
         ) : null}
 
-        <div className="mt-6 flex justify-end gap-3">
-          <button
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+          <Button
             ref={cancelButtonRef}
-            type="button"
+            variant="secondary"
             onClick={onCancel}
             disabled={isPending}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             Cancel
-          </button>
+          </Button>
           <Button variant="danger" isLoading={isPending} onClick={onConfirm}>
             {confirmLabel}
           </Button>

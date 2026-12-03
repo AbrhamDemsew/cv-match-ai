@@ -21,7 +21,7 @@ export function ThemeToggle({ variant = 'button', className = '' }: ThemeToggleP
       <div
         role="group"
         aria-label="Theme selection"
-        className={`inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-800 dark:bg-slate-900 ${className}`}
+        className={`inline-flex rounded-[var(--radius-control)] border border-border bg-surface-subtle p-1 ${className}`}
       >
         {options.map((opt) => {
           const Icon = opt.icon
@@ -32,13 +32,13 @@ export function ThemeToggle({ variant = 'button', className = '' }: ThemeToggleP
               type="button"
               onClick={() => setTheme(opt.mode)}
               aria-pressed={isSelected}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
                 isSelected
-                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                  ? 'border-border bg-surface text-fg shadow-surface'
+                  : 'border-transparent text-fg-muted hover:text-fg'
               }`}
             >
-              <Icon className="size-3.5" aria-hidden="true" />
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
               <span>{opt.label}</span>
             </button>
           )
@@ -56,12 +56,12 @@ export function ThemeToggle({ variant = 'button', className = '' }: ThemeToggleP
       onClick={toggleTheme}
       aria-label={nextLabel}
       title={nextLabel}
-      className={`inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-brand-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${className}`}
+      className={`inline-flex size-9 cursor-pointer items-center justify-center rounded-[var(--radius-control)] border border-border bg-surface text-fg-secondary shadow-surface transition-colors duration-150 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${className}`}
     >
       {isDark ? (
-        <Sun className="size-4.5 text-amber-400 transition-transform hover:rotate-45" aria-hidden="true" />
+        <Sun className="size-4 text-status-warning" aria-hidden="true" />
       ) : (
-        <Moon className="size-4.5 text-slate-600 transition-transform hover:-rotate-12" aria-hidden="true" />
+        <Moon className="size-4 text-fg-secondary" aria-hidden="true" />
       )}
     </button>
   )

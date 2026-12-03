@@ -65,169 +65,154 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+    <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
         eyebrow="Account"
         title="Profile and settings"
-        description="Your display name is stored in your private Appwrite profile record. Your email address comes from Appwrite Authentication and is managed separately."
+        description="Manage your workspace display name, appearance preferences, and Appwrite authentication identity."
       />
 
-      <div className="mt-8 space-y-5">
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-              <UserRound className="size-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-lg font-semibold tracking-tight text-slate-950">
-                Appwrite account
-              </h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                Authentication identity used for row and file ownership.
-              </p>
-            </div>
+      <section className="ds-card p-6 sm:p-7">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+            <UserRound className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-fg sm:text-lg">Appwrite account</h2>
+            <p className="mt-0.5 text-sm leading-6 text-fg-muted">
+              Authentication identity used for private row and file ownership.
+            </p>
           </div>
+        </div>
 
-          <dl className="mt-5 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-slate-500 uppercase">
-                <Mail className="size-3.5" aria-hidden="true" />
-                Email
-              </dt>
-              <dd className="mt-1.5 break-all text-sm font-medium text-slate-900">
-                {user?.email ?? 'Unavailable'}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-                Email verification
-              </dt>
-              <dd className="mt-2">
-                <StatusBadge tone={user?.emailVerification ? 'success' : 'warning'}>
-                  {user?.emailVerification ? 'Verified' : 'Not verified'}
-                </StatusBadge>
-              </dd>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-                Authentication name
-              </dt>
-              <dd className="mt-1.5 text-sm font-medium text-slate-900">
-                {user?.name || 'Not set'}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <dt className="text-xs font-medium tracking-wide text-slate-500 uppercase">
-                Account created
-              </dt>
-              <dd className="mt-1.5 text-sm font-medium text-slate-900">
-                {user ? formatDateTime(user.createdAt) : 'Unavailable'}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        <section
-          aria-labelledby="appearance-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-        >
-          <div className="flex items-start gap-4">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-              <Sun className="size-5" aria-hidden="true" />
-            </span>
-            <div className="flex-1">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h2
-                    id="appearance-heading"
-                    className="text-lg font-semibold tracking-tight text-slate-950"
-                  >
-                    Appearance
-                  </h2>
-                  <p className="mt-1 text-sm leading-6 text-slate-600">
-                    Customize your interface theme. Choose between light, dark, or system preference.
-                  </p>
-                </div>
-                <ThemeToggle variant="segmented" />
-              </div>
-            </div>
+        <dl className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="ds-well p-4">
+            <dt className="flex items-center gap-2 text-xs font-medium tracking-wide text-fg-muted uppercase">
+              <Mail className="size-3.5" aria-hidden="true" />
+              Email
+            </dt>
+            <dd className="mt-1.5 break-all text-sm font-medium text-fg">
+              {user?.email ?? 'Unavailable'}
+            </dd>
           </div>
-        </section>
+          <div className="ds-well p-4">
+            <dt className="text-xs font-medium tracking-wide text-fg-muted uppercase">
+              Email verification
+            </dt>
+            <dd className="mt-2">
+              <StatusBadge tone={user?.emailVerification ? 'success' : 'warning'} showIcon>
+                {user?.emailVerification ? 'Verified' : 'Not verified'}
+              </StatusBadge>
+            </dd>
+          </div>
+          <div className="ds-well p-4">
+            <dt className="text-xs font-medium tracking-wide text-fg-muted uppercase">
+              Authentication name
+            </dt>
+            <dd className="mt-1.5 text-sm font-medium text-fg">
+              {user?.name || 'Not set'}
+            </dd>
+          </div>
+          <div className="ds-well p-4">
+            <dt className="text-xs font-medium tracking-wide text-fg-muted uppercase">
+              Account created
+            </dt>
+            <dd className="ds-tabular mt-1.5 text-sm font-medium text-fg">
+              {user ? formatDateTime(user.createdAt) : 'Unavailable'}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-        {environment.isDataConfigured && isError ? (
-          <DataErrorState
-            title="Your profile could not be loaded"
-            message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
-            onRetry={() => void refetch()}
-          />
-        ) : null}
-
-        {saved && !isDirty ? (
-          <FormAlert tone="success" title="Profile updated">
-            Your display name was saved to Appwrite.
-          </FormAlert>
-        ) : null}
-
-        {saveError ? <FormAlert tone="error">{saveError}</FormAlert> : null}
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-          <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700">
-              <ShieldCheck className="size-5" aria-hidden="true" />
-            </span>
+      <section aria-labelledby="appearance-heading" className="ds-card p-6 sm:p-7">
+        <div className="flex items-start gap-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+            <Sun className="size-5" aria-hidden="true" />
+          </span>
+          <div className="flex flex-1 flex-wrap items-center justify-between gap-4">
             <div>
-              <h2 className="text-lg font-semibold tracking-tight text-slate-950">
-                Private profile record
+              <h2 id="appearance-heading" className="text-base font-semibold text-fg sm:text-lg">
+                Appearance
               </h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                The profile row is created automatically when you open your workspace. Only your
-                authenticated account has read, update, and delete permission on it.
+              <p className="mt-0.5 text-sm leading-6 text-fg-muted">
+                Choose between light, dark, or automatic system appearance.
               </p>
             </div>
+            <ThemeToggle variant="segmented" />
           </div>
+        </div>
+      </section>
 
-          {environment.isDataConfigured ? (
-            <form
-              className="mt-6 space-y-5"
-              onSubmit={(event) => void handleSubmit(handleSubmitProfile)(event)}
-              noValidate
-            >
-              <FormField
-                label="Display name"
-                required
-                maxLength={128}
-                disabled={isLoading || isError || !profile}
-                hint={
-                  isLoading
-                    ? 'Loading your profile…'
-                    : 'This name is stored in the profiles table and is not your account email.'
-                }
-                error={errors.displayName?.message}
-                {...register('displayName')}
-              />
+      {environment.isDataConfigured && isError ? (
+        <DataErrorState
+          title="Your profile could not be loaded"
+          message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
+          onRetry={() => void refetch()}
+        />
+      ) : null}
 
-              {profile ? (
-                <p className="flex items-center gap-2 text-xs leading-5 text-slate-500">
-                  <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
-                  Profile record created {formatDateTime(profile.createdAt)}.
-                </p>
-              ) : null}
+      {saved && !isDirty ? (
+        <FormAlert tone="success" title="Profile updated">
+          Your display name was saved to your private profile record.
+        </FormAlert>
+      ) : null}
 
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  isLoading={isUpdating}
-                  disabled={!profile || isLoading || isError || !isDirty}
-                >
-                  Save profile
-                </Button>
-              </div>
-            </form>
-          ) : null}
-        </section>
-      </div>
+      {saveError ? <FormAlert tone="error">{saveError}</FormAlert> : null}
+
+      <section className="ds-card p-6 sm:p-7">
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-status-success-border bg-status-success-soft text-status-success">
+            <ShieldCheck className="size-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-fg sm:text-lg">Private profile record</h2>
+            <p className="mt-0.5 text-sm leading-6 text-fg-muted">
+              Only your authenticated account has read, update, and delete permission on this record.
+            </p>
+          </div>
+        </div>
+
+        {environment.isDataConfigured ? (
+          <form
+            className="mt-6 space-y-5"
+            onSubmit={(event) => void handleSubmit(handleSubmitProfile)(event)}
+            noValidate
+          >
+            <FormField
+              label="Display name"
+              required
+              maxLength={128}
+              disabled={isLoading || isError || !profile}
+              hint={
+                isLoading
+                  ? 'Loading your profile…'
+                  : 'Shown in your workspace sidebar and account header.'
+              }
+              error={errors.displayName?.message}
+              {...register('displayName')}
+            />
+
+            {profile ? (
+              <p className="ds-tabular flex items-center gap-2 text-xs leading-5 text-fg-muted">
+                <CheckCircle2 className="size-4 text-status-success" aria-hidden="true" />
+                Profile record created {formatDateTime(profile.createdAt)}.
+              </p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                isLoading={isUpdating}
+                disabled={!profile || isLoading || isError || !isDirty}
+              >
+                Save profile
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </section>
     </div>
   )
 }

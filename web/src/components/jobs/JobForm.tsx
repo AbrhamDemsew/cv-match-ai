@@ -1,7 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Plus, Trash2 } from 'lucide-react'
 import { useFieldArray, useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
 import {
   JOB_REQUIREMENT_CATEGORIES,
   JOB_REQUIREMENT_CATEGORY_LABELS,
@@ -15,6 +14,7 @@ import {
   type JobRequirementFormValues,
 } from '../../lib/validation/jobs'
 import { Button } from '../common/Button'
+import { ButtonLink } from '../common/ButtonLink'
 import { FormAlert } from '../forms/FormAlert'
 import { FormField } from '../forms/FormField'
 import { SelectField } from '../forms/SelectField'
@@ -76,15 +76,12 @@ export function JobForm({
     <form className="space-y-6" onSubmit={(event) => void submitForm(event)} noValidate>
       {submitError ? <FormAlert tone="error">{submitError}</FormAlert> : null}
 
-      <section
-        aria-labelledby="job-details-heading"
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-      >
-        <h2 id="job-details-heading" className="text-lg font-semibold tracking-tight text-slate-950">
+      <section aria-labelledby="job-details-heading" className="ds-card p-6 sm:p-7">
+        <h2 id="job-details-heading" className="text-base font-semibold text-fg sm:text-lg">
           Job details
         </h2>
-        <p className="mt-1 text-sm leading-6 text-slate-600">
-          Save the role information you want to compare against your CV. This data stays private
+        <p className="mt-1 text-sm leading-6 text-fg-muted">
+          Save the role information you want to evaluate against your CV. This record stays private
           to your account.
         </p>
 
@@ -106,42 +103,37 @@ export function JobForm({
           <TextAreaField
             label="Job description"
             required
-            rows={9}
+            rows={8}
             placeholder="Paste the full job description here."
-            hint="Plain text. The description is stored as entered and is never rendered as HTML."
+            hint="Stored as plain text."
             error={errors.description?.message}
             {...register('description')}
           />
           <TextAreaField
             label="Responsibilities"
-            rows={5}
+            rows={4}
             placeholder={'Optional. One responsibility per line, for example:\nLead frontend architecture\nMentor engineers'}
-            hint="Optional free text. Keep each responsibility on its own line for easier review."
+            hint="Optional free text for role context."
             error={errors.responsibilities?.message}
             {...register('responsibilities')}
           />
         </div>
       </section>
 
-      <section
-        aria-labelledby="job-requirements-heading"
-        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section aria-labelledby="job-requirements-heading" className="ds-card p-6 sm:p-7">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-subtle pb-5">
           <div>
-            <h2
-              id="job-requirements-heading"
-              className="text-lg font-semibold tracking-tight text-slate-950"
-            >
+            <h2 id="job-requirements-heading" className="text-base font-semibold text-fg sm:text-lg">
               Requirements
             </h2>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
-              Break the role into individual, reviewable requirements. The weight is stored for
-              later deterministic scoring; it is not an AI judgment.
+            <p className="mt-1 max-w-2xl text-sm leading-6 text-fg-muted">
+              Break the role into individual, reviewable requirements. Weights calibrate
+              deterministic category scoring.
             </p>
           </div>
           <Button
             variant="secondary"
+            size="sm"
             onClick={() => append({ ...emptyRequirement })}
             disabled={fields.length >= MAX_JOB_REQUIREMENTS}
           >
@@ -157,11 +149,11 @@ export function JobForm({
         ) : null}
 
         {fields.length === 0 ? (
-          <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-5 py-8 text-center">
-            <p className="text-sm font-medium text-slate-900">No requirements added yet</p>
-            <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-slate-600">
-              You can save this job now and add requirements later, or add them now to prepare for
-              matching.
+          <div className="mt-6 rounded-[var(--radius-card)] border border-dashed border-border-control bg-surface-subtle px-5 py-8 text-center">
+            <p className="text-sm font-medium text-fg">No requirements added yet</p>
+            <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-fg-muted">
+              You can save this job now and add requirements later, or define requirements now for
+              weighted analysis scoring.
             </p>
           </div>
         ) : (
@@ -171,23 +163,20 @@ export function JobForm({
               return (
                 <li
                   key={field.fieldKey}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5"
+                  className="ds-well p-4 sm:p-5"
                 >
-                  <input
-                    type="hidden"
-                    {...register(`requirements.${index}.id`)}
-                  />
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <p className="text-sm font-semibold text-slate-900">
+                  <input type="hidden" {...register(`requirements.${index}.id`)} />
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="ds-tabular text-sm font-semibold text-fg">
                       Requirement {index + 1}
                     </p>
                     <Button
-                      variant="ghost"
-                      className="!px-2.5 !py-1.5 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                      variant="danger-ghost"
+                      size="sm"
                       onClick={() => remove(index)}
                       aria-label={`Remove requirement ${index + 1}`}
                     >
-                      <Trash2 className="size-4" aria-hidden="true" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                       Remove
                     </Button>
                   </div>
@@ -233,18 +222,15 @@ export function JobForm({
           </ol>
         )}
 
-        <p className="mt-4 text-xs leading-5 text-slate-500">
+        <p className="mt-4 text-xs leading-5 text-fg-muted">
           Maximum {MAX_JOB_REQUIREMENTS} requirements. Weights must be between 0.1 and 10.
         </p>
       </section>
 
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <Link
-          to="/jobs"
-          className="inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-        >
+        <ButtonLink to="/jobs" variant="ghost">
           Cancel
-        </Link>
+        </ButtonLink>
         <Button type="submit" isLoading={isSubmitting}>
           {submitLabel}
         </Button>

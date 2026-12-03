@@ -1,7 +1,8 @@
 import { ArrowLeft, BriefcaseBusiness, CalendarClock, Pencil, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
+import { ButtonLink } from '../../components/common/ButtonLink'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { LoadingCards } from '../../components/common/LoadingCards'
 import { PageHeader } from '../../components/common/PageHeader'
@@ -53,8 +54,12 @@ export function JobDetailPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+    <div className="space-y-6">
       <PageHeader
+        breadcrumbs={[
+          { label: 'Job opportunities', to: '/jobs' },
+          { label: job && !isError ? job.title : 'Job details' },
+        ]}
         eyebrow="Job opportunity"
         title={job && !isError ? job.title : 'Job details'}
         description={
@@ -64,38 +69,29 @@ export function JobDetailPage() {
         }
         actions={
           <>
-            <Link
-              to="/jobs"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-            >
+            <ButtonLink to="/jobs" variant="ghost" size="sm">
               <ArrowLeft className="size-4" aria-hidden="true" />
               Back to jobs
-            </Link>
+            </ButtonLink>
             {job && !isError ? (
               <>
-                <Link
-                  to={`/analyses/new?jobId=${job.id}`}
-                  className="inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-800"
-                >
-                  <Sparkles className="size-4" aria-hidden="true" />
+                <ButtonLink to={`/analyses/new?jobId=${job.id}`} size="sm">
+                  <Sparkles className="size-3.5" aria-hidden="true" />
                   Analyze a CV
-                </Link>
-                <Link
-                  to={`/jobs/${job.id}/edit`}
-                  className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50"
-                >
-                  <Pencil className="size-4" aria-hidden="true" />
+                </ButtonLink>
+                <ButtonLink to={`/jobs/${job.id}/edit`} variant="secondary" size="sm">
+                  <Pencil className="size-3.5" aria-hidden="true" />
                   Edit job
-                </Link>
+                </ButtonLink>
                 <Button
-                  variant="ghost"
-                  className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                  variant="danger-ghost"
+                  size="sm"
                   onClick={() => {
                     setDeletionError(null)
                     setConfirmDelete(true)
                   }}
                 >
-                  <Trash2 className="size-4" aria-hidden="true" />
+                  <Trash2 className="size-3.5" aria-hidden="true" />
                   Delete
                 </Button>
               </>
@@ -104,116 +100,107 @@ export function JobDetailPage() {
         }
       />
 
-      <div className="mt-8 space-y-5">
-        {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {notice ? <FormAlert tone="success">{notice}</FormAlert> : null}
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
 
-        {environment.isDataConfigured && !jobId ? (
-          <DataErrorState title="Job not specified" message="Open a job from your job list first." />
-        ) : null}
+      {environment.isDataConfigured && !jobId ? (
+        <DataErrorState title="Job not specified" message="Open a job from your job list first." />
+      ) : null}
 
-        {environment.isDataConfigured && jobId && isLoading ? (
-          <LoadingCards count={2} label="Loading job" />
-        ) : null}
+      {environment.isDataConfigured && jobId && isLoading ? (
+        <LoadingCards count={2} label="Loading job" />
+      ) : null}
 
-        {environment.isDataConfigured && jobId && isError ? (
-          <DataErrorState
-            title="This job could not be loaded"
-            message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
-            onRetry={() => void refetch()}
-          />
-        ) : null}
+      {environment.isDataConfigured && jobId && isError ? (
+        <DataErrorState
+          title="This job could not be loaded"
+          message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
+          onRetry={() => void refetch()}
+        />
+      ) : null}
 
-        {job && !isError ? (
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="space-y-5">
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-                <h2 className="text-lg font-semibold tracking-tight text-slate-950">
-                  Job description
-                </h2>
-                <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-                  {job.description}
+      {job && !isError ? (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(19rem,0.95fr)]">
+          <div className="ds-card divide-y divide-border-subtle">
+            <section className="p-6 sm:p-7">
+              <h2 className="text-base font-semibold text-fg sm:text-lg">Job description</h2>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-fg-secondary">
+                {job.description}
+              </p>
+            </section>
+
+            <section className="p-6 sm:p-7">
+              <h2 className="text-base font-semibold text-fg sm:text-lg">Responsibilities</h2>
+              {job.responsibilities ? (
+                <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-fg-secondary">
+                  {job.responsibilities}
                 </p>
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-                <h2 className="text-lg font-semibold tracking-tight text-slate-950">
-                  Responsibilities
-                </h2>
-                {job.responsibilities ? (
-                  <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-                    {job.responsibilities}
-                  </p>
-                ) : (
-                  <p className="mt-3 text-sm leading-6 text-slate-500">
-                    No responsibilities were saved separately.
-                  </p>
-                )}
-              </section>
-            </div>
-
-            <aside className="space-y-5">
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg font-semibold tracking-tight text-slate-950">
-                    Requirements
-                  </h2>
-                  <StatusBadge tone="info">{job.requirements.length}</StatusBadge>
-                </div>
-
-                {job.requirements.length === 0 ? (
-                  <p className="mt-3 text-sm leading-6 text-slate-500">
-                    No requirements saved yet. Edit the job to add them.
-                  </p>
-                ) : (
-                  <ol className="mt-4 space-y-3">
-                    {job.requirements.map((requirement) => (
-                      <li
-                        key={requirement.id}
-                        className="rounded-xl border border-slate-200 bg-slate-50 p-3.5"
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge
-                            tone={requirement.importance === 'required' ? 'warning' : 'neutral'}
-                          >
-                            {JOB_REQUIREMENT_IMPORTANCE_LABELS[requirement.importance]}
-                          </StatusBadge>
-                          <span className="text-xs text-slate-500">
-                            {JOB_REQUIREMENT_CATEGORY_LABELS[requirement.category]}
-                          </span>
-                          <span className="ml-auto text-xs text-slate-500">
-                            Weight {formatWeight(requirement.weight)}
-                          </span>
-                        </div>
-                        <p className="mt-2 text-sm leading-6 text-slate-800">
-                          {requirement.description}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </section>
-
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-950">
-                  <CalendarClock className="size-4 text-slate-500" aria-hidden="true" />
-                  Record details
-                </h2>
-                <p className="mt-3 text-xs leading-5 text-slate-500">
-                  Created {formatDateTime(job.createdAt)}
+              ) : (
+                <p className="mt-3 text-sm leading-6 text-fg-muted">
+                  No responsibilities were saved separately.
                 </p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">
-                  Last updated {formatDateTime(job.updatedAt)}
-                </p>
-                <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                  <BriefcaseBusiness className="size-3.5" aria-hidden="true" />
-                  Private to your account
-                </p>
-              </section>
-            </aside>
+              )}
+            </section>
           </div>
-        ) : null}
-      </div>
+
+          <aside className="space-y-6">
+            <section className="ds-card overflow-hidden">
+              <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+                <h2 className="text-base font-semibold text-fg">Requirements</h2>
+                <StatusBadge tone="info">{job.requirements.length}</StatusBadge>
+              </div>
+
+              {job.requirements.length === 0 ? (
+                <p className="p-5 text-sm leading-6 text-fg-muted sm:p-6">
+                  No requirements saved yet. Edit the job to add weighted requirements.
+                </p>
+              ) : (
+                <ol className="divide-y divide-border-subtle">
+                  {job.requirements.map((requirement) => (
+                    <li key={requirement.id} className="p-4 sm:px-6">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge
+                          tone={requirement.importance === 'required' ? 'warning' : 'neutral'}
+                        >
+                          {JOB_REQUIREMENT_IMPORTANCE_LABELS[requirement.importance]}
+                        </StatusBadge>
+                        <span className="text-xs text-fg-muted">
+                          {JOB_REQUIREMENT_CATEGORY_LABELS[requirement.category]}
+                        </span>
+                        <span className="ds-tabular ml-auto text-xs font-medium text-fg-muted">
+                          Wt {formatWeight(requirement.weight)}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm leading-6 text-fg">{requirement.description}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="ds-card p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-fg">
+                <CalendarClock className="size-4 text-fg-muted" aria-hidden="true" />
+                Record details
+              </h2>
+              <dl className="mt-3 space-y-1.5 text-xs text-fg-muted">
+                <div className="flex justify-between gap-2">
+                  <dt>Created</dt>
+                  <dd className="ds-tabular text-fg-secondary">{formatDateTime(job.createdAt)}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Last updated</dt>
+                  <dd className="ds-tabular text-fg-secondary">{formatDateTime(job.updatedAt)}</dd>
+                </div>
+              </dl>
+              <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-fg-secondary">
+                <BriefcaseBusiness className="size-3.5 text-fg-muted" aria-hidden="true" />
+                Private to your account
+              </p>
+            </section>
+          </aside>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={confirmDelete && !isError && job !== null}
@@ -230,9 +217,9 @@ export function JobDetailPage() {
           }
         }}
       >
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-          <p className="text-sm font-semibold text-slate-900">{job?.title}</p>
-          <p className="mt-1 text-xs text-slate-500">
+        <div className="ds-well px-4 py-3">
+          <p className="text-sm font-semibold text-fg">{job?.title}</p>
+          <p className="mt-1 text-xs text-fg-muted">
             {job?.companyName || 'Company not specified'}
           </p>
         </div>

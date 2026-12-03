@@ -1,7 +1,8 @@
 import { ArrowLeft, FileCheck2, FileText, ShieldCheck, UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
+import { ButtonLink } from '../../components/common/ButtonLink'
 import { PageHeader } from '../../components/common/PageHeader'
 import { DataConfigurationNotice } from '../../components/data/DataConfigurationNotice'
 import { FormAlert } from '../../components/forms/FormAlert'
@@ -34,8 +35,6 @@ export function UploadResumePage() {
 
     const result = await validateResumeFile(file)
 
-    // A quick second file selection supersedes the earlier async read. Only the
-    // latest validation may update the form state.
     if (requestId !== validationRequestRef.current) {
       return false
     }
@@ -95,137 +94,129 @@ export function UploadResumePage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+    <div className="mx-auto max-w-3xl space-y-6">
       <PageHeader
+        breadcrumbs={[
+          { label: 'CV library', to: '/resumes' },
+          { label: 'Upload CV' },
+        ]}
         eyebrow="CV library"
         title="Upload a CV"
-        description="Select a PDF. The browser checks the file metadata and PDF signature before the private upload begins; page and text checks belong to Phase 4."
+        description="Select a PDF document. The browser verifies metadata and PDF signature locally before storing the file privately in your account."
         actions={
-          <Link
-            to="/resumes"
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950"
-          >
+          <ButtonLink to="/resumes" variant="ghost" size="sm">
             <ArrowLeft className="size-4" aria-hidden="true" />
             Back to CV library
-          </Link>
+          </ButtonLink>
         }
       />
 
-      <div className="mt-8 space-y-5">
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
 
-        {uploadError ? <FormAlert tone="error">{uploadError}</FormAlert> : null}
+      {uploadError ? <FormAlert tone="error">{uploadError}</FormAlert> : null}
 
-        <section
-          aria-labelledby="upload-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7"
-        >
-          <h2 id="upload-heading" className="text-lg font-semibold tracking-tight text-slate-950">
-            Select a PDF
-          </h2>
-          <p className="mt-1 text-sm leading-6 text-slate-600">
-            Maximum file size: 10 MB. The Phase 4 extraction pipeline will enforce the{' '}
-            {MAX_RESUME_PAGE_COUNT}-page limit and reject encrypted, empty, or image-only PDFs.
+      <section aria-labelledby="upload-heading" className="ds-card p-6 sm:p-7">
+        <h2 id="upload-heading" className="text-base font-semibold text-fg sm:text-lg">
+          Select a PDF document
+        </h2>
+        <p className="mt-1 text-sm leading-6 text-fg-muted">
+          Maximum size {formatFileSize(MAX_RESUME_FILE_BYTES)}. Text extraction supports up to{' '}
+          {MAX_RESUME_PAGE_COUNT} pages and rejects encrypted or scanned image-only PDFs during
+          analysis.
+        </p>
+
+        <div className="mt-5 rounded-[var(--radius-card)] border border-dashed border-border-control bg-surface-subtle p-5 transition-colors hover:border-border-hover">
+          <label htmlFor="resume-file" className="block text-sm font-medium text-fg">
+            PDF file
+          </label>
+          <input
+            id="resume-file"
+            type="file"
+            accept=".pdf,application/pdf"
+            onChange={(event) => void handleFileChange(event.target.files?.[0] ?? null)}
+            disabled={isUploading || isValidating || !environment.isDataConfigured}
+            className="mt-2.5 block w-full cursor-pointer text-sm text-fg-secondary file:mr-4 file:cursor-pointer file:rounded-[var(--radius-control)] file:border-0 file:bg-accent file:px-4 file:py-2 file:text-xs file:font-semibold file:text-on-accent file:transition-colors hover:file:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55"
+          />
+          <p className="mt-2.5 text-xs leading-5 text-fg-muted">
+            Accepted format: .pdf (<code className="font-mono">application/pdf</code>).
           </p>
+        </div>
 
-          <div className="mt-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5">
-            <label htmlFor="resume-file" className="block text-sm font-medium text-slate-900">
-              PDF file
-            </label>
-            <input
-              id="resume-file"
-              type="file"
-              accept=".pdf,application/pdf"
-              onChange={(event) => void handleFileChange(event.target.files?.[0] ?? null)}
-              disabled={isUploading || isValidating || !environment.isDataConfigured}
-              className="mt-2 block w-full cursor-pointer text-sm text-slate-600 file:mr-4 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand-700 file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-800 disabled:cursor-not-allowed"
-            />
-            <p className="mt-2 text-xs leading-5 text-slate-500">
-              PDF only. Accepted extension: .pdf; accepted MIME type: application/pdf.
-            </p>
+        {selectedFile ? (
+          <div className="ds-well mt-5 flex items-center gap-3 p-4">
+            <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+              {validationMessage ? (
+                <FileText className="size-5" aria-hidden="true" />
+              ) : (
+                <FileCheck2 className="size-5" aria-hidden="true" />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-fg">{selectedFile.name}</p>
+              <p className="ds-tabular mt-0.5 text-xs text-fg-muted">
+                {formatFileSize(selectedFile.size)} · {selectedFile.type || 'Unknown MIME type'}
+              </p>
+            </div>
           </div>
+        ) : null}
 
-          {selectedFile ? (
-            <div className="mt-5 flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                {validationMessage ? (
-                  <FileText className="size-5" aria-hidden="true" />
-                ) : (
-                  <FileCheck2 className="size-5" aria-hidden="true" />
-                )}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-slate-950">
-                  {selectedFile.name}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {formatFileSize(selectedFile.size)} · {selectedFile.type || 'Unknown MIME type'}
-                </p>
-              </div>
+        {validationMessage ? (
+          <div className="mt-5">
+            <FormAlert tone="error">{validationMessage}</FormAlert>
+          </div>
+        ) : null}
+
+        {isUploading ? (
+          <div className="mt-6">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span className="text-fg">Uploading to private storage…</span>
+              <span className="ds-tabular text-fg-muted">{progress}%</span>
             </div>
-          ) : null}
-
-          {validationMessage ? (
-            <div className="mt-5">
-              <FormAlert tone="error">{validationMessage}</FormAlert>
-            </div>
-          ) : null}
-
-          {isUploading ? (
-            <div className="mt-6">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-slate-900">Uploading to private storage…</span>
-                <span className="text-slate-600">{progress}%</span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label="CV upload progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress}
-                className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
-              >
-                <div
-                  className="h-full rounded-full bg-brand-700 transition-[width] duration-300"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-            </div>
-          ) : null}
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <p className="inline-flex items-center gap-2 text-xs leading-5 text-slate-500">
-              <ShieldCheck className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-              The file is stored privately. Only your account can read or delete it.
-            </p>
-            <Button
-              onClick={() => void handleSubmit()}
-              isLoading={isUploading}
-              disabled={
-                !selectedFile ||
-                isValidating ||
-                Boolean(validationMessage) ||
-                !environment.isDataConfigured
-              }
+            <div
+              role="progressbar"
+              aria-label="CV upload progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+              className="mt-2 h-2 overflow-hidden rounded-full bg-surface-subtle"
             >
-              <UploadCloud className="size-4" aria-hidden="true" />
-              Upload CV
-            </Button>
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-300"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
           </div>
-        </section>
+        ) : null}
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-sm font-semibold text-slate-950">What happens in this phase</h2>
-          <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-600">
-            <li>The PDF is uploaded with a generated storage ID, never your filename.</li>
-            <li>A metadata row records the original filename, size, MIME type, and status.</li>
-            <li>Text extraction, page counting, AI analysis, and reports are not implemented yet.</li>
-          </ul>
-          <p className="mt-3 text-xs leading-5 text-slate-500">
-            Browser-side size limit: {formatFileSize(MAX_RESUME_FILE_BYTES)}.
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-5">
+          <p className="inline-flex items-center gap-2 text-xs leading-5 text-fg-muted">
+            <ShieldCheck className="size-4 shrink-0 text-status-success" aria-hidden="true" />
+            Stored in private Appwrite Storage — accessible only to your account.
           </p>
-        </section>
-      </div>
+          <Button
+            onClick={() => void handleSubmit()}
+            isLoading={isUploading}
+            disabled={
+              !selectedFile ||
+              isValidating ||
+              Boolean(validationMessage) ||
+              !environment.isDataConfigured
+            }
+          >
+            <UploadCloud className="size-4" aria-hidden="true" />
+            Upload CV
+          </Button>
+        </div>
+      </section>
+
+      <section className="ds-card p-6">
+        <h2 className="text-sm font-semibold text-fg">How your uploaded CV is handled</h2>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-fg-muted">
+          <li>Files are saved with a generated storage ID, never exposed under a public URL.</li>
+          <li>Metadata tracks original filename, byte size, and server extraction status.</li>
+          <li>Text extraction runs automatically inside secure backend functions during analysis.</li>
+        </ul>
+      </section>
     </div>
   )
 }

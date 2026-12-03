@@ -5,7 +5,6 @@ import { AuthLoadingScreen } from '../components/auth/AuthLoadingScreen'
 import { AppShell } from '../components/layout/AppShell'
 import { ProtectedRoute } from '../components/routing/ProtectedRoute'
 import { PublicOnlyRoute } from '../components/routing/PublicOnlyRoute'
-import { DiagnosticsPage } from '../pages/public/DiagnosticsPage'
 import { LandingPage } from '../pages/public/LandingPage'
 import { NotFoundPage } from '../pages/public/NotFoundPage'
 
@@ -130,7 +129,6 @@ export function AppRouter() {
 
         <Route element={<AppShell />}>
           <Route index element={<LandingPage />} />
-          <Route path="diagnostics" element={<DiagnosticsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

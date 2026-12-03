@@ -27,16 +27,16 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
           <button
             type="button"
             onClick={() => setIsVisible((visible) => !visible)}
-            className="grid size-9 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-brand-700"
+            className="grid size-8 cursor-pointer place-items-center rounded-md text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
             aria-label={actionLabel}
             aria-pressed={isVisible}
             aria-controls={inputId}
             title={actionLabel}
           >
             {isVisible ? (
-              <EyeOff className="size-4.5" aria-hidden="true" />
+              <EyeOff className="size-4" aria-hidden="true" />
             ) : (
-              <Eye className="size-4.5" aria-hidden="true" />
+              <Eye className="size-4" aria-hidden="true" />
             )}
           </button>
         }

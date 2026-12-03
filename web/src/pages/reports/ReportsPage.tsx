@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   ArrowUpRight,
   Calendar,
@@ -8,6 +6,16 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react'
+import { useState } from 'react'
+import { Button } from '../../components/common/Button'
+import { ButtonLink } from '../../components/common/ButtonLink'
+import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { EmptyState } from '../../components/common/EmptyState'
+import { LoadingCards } from '../../components/common/LoadingCards'
+import { PageHeader } from '../../components/common/PageHeader'
+import { StatusBadge } from '../../components/common/StatusBadge'
+import { DataErrorState } from '../../components/data/DataErrorState'
+import { FormAlert } from '../../components/forms/FormAlert'
 import { useAnalyses } from '../../hooks/use-analyses'
 import { useJobs } from '../../hooks/use-jobs'
 import { usePageTitle } from '../../hooks/use-page-title'
@@ -17,16 +25,8 @@ import {
   useReports,
 } from '../../hooks/use-reports'
 import { useResumes } from '../../hooks/use-resumes'
-import { Button } from '../../components/common/Button'
-import { ButtonLink } from '../../components/common/ButtonLink'
-import { ConfirmDialog } from '../../components/common/ConfirmDialog'
-import { EmptyState } from '../../components/common/EmptyState'
-import { LoadingCards } from '../../components/common/LoadingCards'
-import { PageHeader } from '../../components/common/PageHeader'
-import { StatusBadge } from '../../components/common/StatusBadge'
-import { FormAlert } from '../../components/forms/FormAlert'
-import { formatDateTime } from '../../utils/format'
 import type { Report } from '../../types/data'
+import { formatDateTime } from '../../utils/format'
 
 export function ReportsPage() {
   usePageTitle('PDF Reports')
@@ -100,11 +100,12 @@ export function ReportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="PDF Reports"
+        eyebrow="Exports"
+        title="PDF reports"
         description="Downloadable compatibility and ATS readiness reports generated from persisted analysis results."
         actions={
-          <ButtonLink to="/analyses" variant="secondary" className="gap-2">
-            View CV Analyses
+          <ButtonLink to="/analyses" variant="secondary">
+            View CV analyses
           </ButtonLink>
         }
       />
@@ -122,33 +123,23 @@ export function ReportsPage() {
       ) : null}
 
       {isLoading ? (
-        <LoadingCards count={3} />
+        <LoadingCards count={3} label="Loading PDF reports" />
       ) : isError ? (
-        <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/50 p-6 text-center">
-          <p className="text-sm text-rose-700">{errorMessage || 'Failed to load PDF reports.'}</p>
-          <div className="flex justify-center gap-2">
-            <Button variant="primary" onClick={() => refetch()}>
-              Retry
-            </Button>
-            <ButtonLink to="/diagnostics" variant="secondary">
-              System Check
-            </ButtonLink>
-          </div>
-        </div>
+        <DataErrorState
+          title="Failed to load PDF reports"
+          message={errorMessage || 'Check the Appwrite configuration and try again.'}
+          onRetry={() => void refetch()}
+        />
       ) : reports.length === 0 ? (
         <EmptyState
           icon={FileSearch}
           title="No PDF reports generated yet"
-          description="Open any completed CV analysis and click Download PDF Report to generate and store a private PDF report."
-          action={
-            <ButtonLink to="/analyses" className="gap-2">
-              Open CV Analyses
-            </ButtonLink>
-          }
+          description="Open any completed CV analysis and click Download PDF report to generate and store a private PDF report."
+          action={<ButtonLink to="/analyses">Open CV analyses</ButtonLink>}
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <ul className="divide-y divide-slate-100">
+        <div className="ds-card overflow-hidden">
+          <ul className="divide-y divide-border-subtle">
             {reports.map((report) => {
               const analysis = analysisMap.get(report.analysisId)
               const job = analysis ? jobMap.get(analysis.jobId) : undefined
@@ -158,56 +149,56 @@ export function ReportsPage() {
               return (
                 <li
                   key={report.id}
-                  className="flex flex-col gap-4 p-5 transition-colors hover:bg-slate-50/60 lg:flex-row lg:items-center lg:justify-between"
+                  className="flex flex-col gap-4 p-5 transition-colors duration-150 hover:bg-hover/60 lg:flex-row lg:items-center lg:justify-between lg:px-6"
                 >
-                  <div className="space-y-1.5">
+                  <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge tone="success">PDF Ready</StatusBadge>
-                      <span className="flex items-center gap-1 text-xs text-slate-500">
+                      <StatusBadge tone="success" showIcon>
+                        PDF ready
+                      </StatusBadge>
+                      <span className="ds-tabular inline-flex items-center gap-1 text-xs text-fg-muted">
                         <Calendar className="size-3.5" aria-hidden="true" />
                         Generated {formatDateTime(report.createdAt)}
                       </span>
                     </div>
 
-                    <h3 className="text-base font-semibold text-slate-900">
+                    <h2 className="truncate text-sm font-semibold text-fg sm:text-base">
                       {job
                         ? `${job.title}${job.companyName ? ` at ${job.companyName}` : ''}`
                         : `Analysis ${report.analysisId.slice(0, 8)}`}
-                    </h3>
+                    </h2>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <div className="ds-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
                       <span>
                         CV:{' '}
-                        <span className="font-medium text-slate-800">
-                          {resume ? resume.originalFilename : analysis?.resumeId ?? 'Stored CV'}
+                        <span className="font-medium text-fg-secondary">
+                          {resume ? resume.originalFilename : (analysis?.resumeId ?? 'Stored CV')}
                         </span>
                       </span>
                       {analysis && analysis.compatibilityScore !== null ? (
                         <span>
                           Compatibility:{' '}
-                          <span className="font-semibold text-slate-900">
+                          <span className="font-semibold text-fg">
                             {analysis.compatibilityScore}%
                           </span>
                         </span>
                       ) : null}
                       {analysis && analysis.atsScore !== null ? (
                         <span>
-                          ATS Score:{' '}
-                          <span className="font-semibold text-slate-900">
-                            {analysis.atsScore}%
-                          </span>
+                          ATS:{' '}
+                          <span className="font-semibold text-fg">{analysis.atsScore}%</span>
                         </span>
                       ) : null}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <Button
                       variant="primary"
+                      size="sm"
                       onClick={() => void handleDownload(report, job?.title, false)}
                       isLoading={isCurrentRow && activeAction === 'download'}
                       disabled={isReportPending}
-                      className="gap-1.5 px-3 py-2 text-xs"
                     >
                       <Download className="size-3.5" aria-hidden="true" />
                       Download PDF
@@ -215,34 +206,33 @@ export function ReportsPage() {
 
                     <Button
                       variant="secondary"
+                      size="sm"
                       onClick={() => void handleDownload(report, job?.title, true)}
                       isLoading={isCurrentRow && activeAction === 'regenerate'}
                       disabled={isReportPending}
-                      className="gap-1.5 px-3 py-2 text-xs"
                     >
                       <RefreshCw className="size-3.5" aria-hidden="true" />
                       Regenerate
                     </Button>
 
-                    <Link
-                      to={`/analyses/${report.analysisId}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      View Analysis
+                    <ButtonLink to={`/analyses/${report.analysisId}`} variant="ghost" size="sm">
+                      View analysis
                       <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                    </Link>
+                    </ButtonLink>
 
-                    <button
-                      type="button"
+                    <Button
+                      variant="danger-ghost"
+                      size="sm"
                       onClick={() => {
                         resetDeleteError()
                         setReportToDelete(report)
                       }}
-                      className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                      title="Delete Report"
+                      title="Delete report"
+                      aria-label="Delete report"
+                      className="px-2"
                     >
                       <Trash2 className="size-4" aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
                 </li>
               )
@@ -255,7 +245,7 @@ export function ReportsPage() {
         open={Boolean(reportToDelete)}
         title="Delete PDF Report"
         description="Delete this stored PDF report file and record? Your underlying CV analysis and scores remain intact and you can regenerate the PDF anytime."
-        confirmLabel="Delete Report"
+        confirmLabel="Delete report"
         isPending={isDeleting}
         error={deleteErrorMessage}
         onConfirm={handleConfirmDelete}

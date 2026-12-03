@@ -53,12 +53,12 @@ export function LoginPage() {
       title="Sign in"
       description="Use your CVMatch AI account to open your workspace."
       footer={
-        <p className="text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-fg-muted">
           New to CVMatch AI?{' '}
           <Link
             to="/register"
             state={location.state}
-            className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+            className="font-semibold text-accent-fg underline-offset-2 hover:underline"
           >
             Create an account
           </Link>
@@ -102,7 +102,7 @@ export function LoginPage() {
           <div className="mt-2 flex justify-end">
             <Link
               to="/forgot-password"
-              className="text-xs font-medium text-brand-700 underline-offset-2 hover:underline"
+              className="text-xs font-medium text-accent-fg underline-offset-2 hover:underline"
             >
               Forgot your password?
             </Link>

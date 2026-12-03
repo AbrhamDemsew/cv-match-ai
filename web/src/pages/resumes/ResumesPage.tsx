@@ -1,15 +1,15 @@
 import { FilePlus2, FileText, LockKeyhole, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { useLocation } from 'react-router-dom'
+import { Button } from '../../components/common/Button'
 import { ButtonLink } from '../../components/common/ButtonLink'
+import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { EmptyState } from '../../components/common/EmptyState'
 import { LoadingCards } from '../../components/common/LoadingCards'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge, type StatusTone } from '../../components/common/StatusBadge'
 import { DataConfigurationNotice } from '../../components/data/DataConfigurationNotice'
 import { DataErrorState } from '../../components/data/DataErrorState'
-import { Button } from '../../components/common/Button'
 import { FormAlert } from '../../components/forms/FormAlert'
 import { usePageTitle } from '../../hooks/use-page-title'
 import { useResumes } from '../../hooks/use-resumes'
@@ -75,11 +75,11 @@ export function ResumesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="Private documents"
         title="CV library"
-        description="Upload PDF CVs to private Appwrite Storage. File access is restricted to your account; no public download URL is created."
+        description="Upload and manage PDF CVs stored privately for your account. Text extraction and analysis run securely when you start an evaluation."
         actions={
           <ButtonLink to="/resumes/new">
             <FilePlus2 className="size-4" aria-hidden="true" />
@@ -88,105 +88,104 @@ export function ResumesPage() {
         }
       />
 
-      <div className="mt-8 space-y-5">
-        {successNotice ? <FormAlert tone="success">{successNotice}</FormAlert> : null}
+      {successNotice ? <FormAlert tone="success">{successNotice}</FormAlert> : null}
 
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
 
-        {environment.isDataConfigured && isError ? (
-          <DataErrorState
-            title="Your CV library could not be loaded"
-            message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
-            onRetry={() => void refetch()}
-          />
-        ) : null}
+      {environment.isDataConfigured && isError ? (
+        <DataErrorState
+          title="Your CV library could not be loaded"
+          message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
+          onRetry={() => void refetch()}
+        />
+      ) : null}
 
-        {environment.isDataConfigured && isLoading ? <LoadingCards label="Loading CVs" /> : null}
+      {environment.isDataConfigured && isLoading ? <LoadingCards label="Loading CVs" /> : null}
 
-        {environment.isDataConfigured && !isLoading && !isError && resumes.length === 0 ? (
-          <EmptyState
-            icon={FileText}
-            title="No CVs uploaded yet"
-            description="Add a PDF to start building your private CV library. This phase stores the file and its metadata; text extraction and analysis come later."
-            action={
-              <ButtonLink to="/resumes/new">
-                <FilePlus2 className="size-4" aria-hidden="true" />
-                Upload your first CV
-              </ButtonLink>
-            }
-          />
-        ) : null}
+      {environment.isDataConfigured && !isLoading && !isError && resumes.length === 0 ? (
+        <EmptyState
+          icon={FileText}
+          title="No CVs uploaded yet"
+          description="Upload a text-based PDF CV to store it privately and evaluate it against saved job opportunities."
+          action={
+            <ButtonLink to="/resumes/new">
+              <FilePlus2 className="size-4" aria-hidden="true" />
+              Upload your first CV
+            </ButtonLink>
+          }
+        />
+      ) : null}
 
-        {environment.isDataConfigured && !isLoading && !isError && resumes.length > 0 ? (
-          <ul className="space-y-3">
+      {environment.isDataConfigured && !isLoading && !isError && resumes.length > 0 ? (
+        <div className="ds-card overflow-hidden">
+          <ul className="divide-y divide-border-subtle">
             {resumes.map((resume) => (
               <li
                 key={resume.id}
-                className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+                className="flex flex-col gap-4 p-5 transition-colors duration-150 hover:bg-hover/60 sm:flex-row sm:items-center sm:justify-between sm:px-6"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                      <FileText className="size-5" aria-hidden="true" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-slate-950">
-                        {resume.originalFilename}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-600">
-                        {formatFileSize(resume.fileSize)} · Uploaded{' '}
-                        {formatDateTime(resume.createdAt)}
-                      </p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <StatusBadge tone={statusTone(resume.extractionStatus)}>
-                          {RESUME_EXTRACTION_STATUS_LABELS[resume.extractionStatus]}
-                        </StatusBadge>
-                        <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                          <LockKeyhole className="size-3.5" aria-hidden="true" />
-                          Private file
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          {resume.pageCount
-                            ? `${resume.pageCount} pages`
-                            : 'Page count available after extraction'}
-                        </span>
-                      </div>
+                <div className="flex min-w-0 items-start gap-3.5">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+                    <FileText className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-fg sm:text-base">
+                      {resume.originalFilename}
+                    </p>
+                    <p className="ds-tabular mt-0.5 text-xs text-fg-muted sm:text-sm">
+                      {formatFileSize(resume.fileSize)} · Uploaded{' '}
+                      {formatDateTime(resume.createdAt)}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+                      <StatusBadge tone={statusTone(resume.extractionStatus)} showIcon>
+                        {RESUME_EXTRACTION_STATUS_LABELS[resume.extractionStatus]}
+                      </StatusBadge>
+                      <span className="inline-flex items-center gap-1 text-xs text-fg-muted">
+                        <LockKeyhole className="size-3.5" aria-hidden="true" />
+                        Private file
+                      </span>
+                      <span className="ds-tabular text-xs text-fg-muted">
+                        {resume.pageCount
+                          ? `${resume.pageCount} ${resume.pageCount === 1 ? 'page' : 'pages'}`
+                          : 'Extracted on first analysis'}
+                      </span>
                     </div>
                   </div>
+                </div>
 
-                  <div className="flex items-center gap-2">
-                    <Link
-                      to={`/analyses/new?resumeId=${resume.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand-700"
-                    >
-                      <Sparkles className="size-3.5 text-brand-600" />
-                      Analyze
-                    </Link>
-                    <Button
-                      variant="ghost"
-                      className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                      onClick={() => {
-                        setDeletionError(null)
-                        setDeletionNotice(null)
-                        setResumeToDelete(resume)
-                      }}
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                      Delete
-                    </Button>
-                  </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <ButtonLink
+                    to={`/analyses/new?resumeId=${resume.id}`}
+                    variant="secondary"
+                    size="sm"
+                  >
+                    <Sparkles className="size-3.5 text-accent-fg" aria-hidden="true" />
+                    Analyze
+                  </ButtonLink>
+                  <Button
+                    variant="danger-ghost"
+                    size="sm"
+                    onClick={() => {
+                      setDeletionError(null)
+                      setDeletionNotice(null)
+                      setResumeToDelete(resume)
+                    }}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                    Delete
+                  </Button>
                 </div>
               </li>
             ))}
           </ul>
-        ) : null}
+        </div>
+      ) : null}
 
-        {environment.isDataConfigured && !isError && resumes.length >= DATA_LIST_LIMIT ? (
-          <p className="text-xs leading-5 text-slate-500">
-            Showing the most recent {DATA_LIST_LIMIT} CVs. Pagination is planned for a later phase.
-          </p>
-        ) : null}
-      </div>
+      {environment.isDataConfigured && !isError && resumes.length >= DATA_LIST_LIMIT ? (
+        <p className="text-xs leading-5 text-fg-muted">
+          Showing the {DATA_LIST_LIMIT} most recent CVs.
+        </p>
+      ) : null}
 
       <ConfirmDialog
         open={resumeToDelete !== null}
@@ -203,7 +202,7 @@ export function ResumesPage() {
           }
         }}
       >
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-900 break-words">
+        <div className="ds-well px-4 py-3 text-sm font-medium text-fg break-words">
           {resumeToDelete?.originalFilename}
         </div>
       </ConfirmDialog>

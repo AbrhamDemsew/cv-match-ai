@@ -4,26 +4,26 @@ import type { ReactNode } from 'react'
 const toneConfig = {
   error: {
     icon: AlertCircle,
-    classes: 'border-rose-200 bg-rose-50 text-rose-800',
-    iconClasses: 'text-rose-600',
+    classes: 'border-status-danger-border bg-status-danger-soft text-status-danger',
+    iconClasses: 'text-status-danger',
     role: 'alert' as const,
   },
   success: {
     icon: CheckCircle2,
-    classes: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    iconClasses: 'text-emerald-600',
+    classes: 'border-status-success-border bg-status-success-soft text-status-success',
+    iconClasses: 'text-status-success',
     role: 'status' as const,
   },
   warning: {
     icon: AlertTriangle,
-    classes: 'border-amber-200 bg-amber-50 text-amber-900',
-    iconClasses: 'text-amber-600',
+    classes: 'border-status-warning-border bg-status-warning-soft text-status-warning',
+    iconClasses: 'text-status-warning',
     role: 'status' as const,
   },
   info: {
     icon: Info,
-    classes: 'border-brand-200 bg-brand-50 text-brand-900',
-    iconClasses: 'text-brand-600',
+    classes: 'border-status-info-border bg-status-info-soft text-status-info',
+    iconClasses: 'text-status-info',
     role: 'status' as const,
   },
 } as const
@@ -43,11 +43,11 @@ export function FormAlert({ tone = 'error', title, children }: FormAlertProps) {
   return (
     <div
       role={config.role}
-      className={`flex items-start gap-3 rounded-lg border p-3.5 text-sm leading-6 ${config.classes}`}
+      className={`flex items-start gap-3 rounded-[var(--radius-control)] border p-3.5 text-sm leading-6 ${config.classes}`}
     >
       <Icon className={`mt-0.5 size-4.5 shrink-0 ${config.iconClasses}`} aria-hidden="true" />
-      <div>
-        {title ? <p className="font-medium">{title}</p> : null}
+      <div className="min-w-0">
+        {title ? <p className="font-semibold">{title}</p> : null}
         <div className={title ? 'mt-0.5' : ''}>{children}</div>
       </div>
     </div>

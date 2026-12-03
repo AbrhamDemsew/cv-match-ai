@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BriefcaseBusiness, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
@@ -50,11 +50,11 @@ export function JobsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8">
+    <div className="space-y-6">
       <PageHeader
-        eyebrow="Opportunities"
+        eyebrow="Target roles"
         title="Job opportunities"
-        description="Save the roles you want to evaluate. Job descriptions and requirements are private to your account and ready for a later matching phase."
+        description="Save role descriptions and weighted requirements to evaluate CVs with consistent, evidence-based scoring."
         actions={
           <ButtonLink to="/jobs/new">
             <Plus className="size-4" aria-hidden="true" />
@@ -63,97 +63,104 @@ export function JobsPage() {
         }
       />
 
-      <div className="mt-8 space-y-5">
-        {successNotice ? <FormAlert tone="success">{successNotice}</FormAlert> : null}
-        {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
+      {successNotice ? <FormAlert tone="success">{successNotice}</FormAlert> : null}
+      {!environment.isDataConfigured ? <DataConfigurationNotice /> : null}
 
-        {environment.isDataConfigured && isError ? (
-          <DataErrorState
-            title="Your jobs could not be loaded"
-            message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
-            onRetry={() => void refetch()}
-          />
-        ) : null}
+      {environment.isDataConfigured && isError ? (
+        <DataErrorState
+          title="Your jobs could not be loaded"
+          message={errorMessage ?? 'Check the Appwrite configuration and try again.'}
+          onRetry={() => void refetch()}
+        />
+      ) : null}
 
-        {environment.isDataConfigured && isLoading ? <LoadingCards label="Loading jobs" /> : null}
+      {environment.isDataConfigured && isLoading ? <LoadingCards label="Loading jobs" /> : null}
 
-        {environment.isDataConfigured && !isLoading && !isError && jobs.length === 0 ? (
-          <EmptyState
-            icon={BriefcaseBusiness}
-            title="No jobs saved yet"
-            description="Add a role with its description and requirements. You will be able to compare CVs against it in the analysis phase."
-            action={
-              <ButtonLink to="/jobs/new">
-                <Plus className="size-4" aria-hidden="true" />
-                Add your first job
-              </ButtonLink>
-            }
-          />
-        ) : null}
+      {environment.isDataConfigured && !isLoading && !isError && jobs.length === 0 ? (
+        <EmptyState
+          icon={BriefcaseBusiness}
+          title="No jobs saved yet"
+          description="Add a target role with its description and requirements so you can compare CVs against it."
+          action={
+            <ButtonLink to="/jobs/new">
+              <Plus className="size-4" aria-hidden="true" />
+              Add your first job
+            </ButtonLink>
+          }
+        />
+      ) : null}
 
-        {environment.isDataConfigured && !isLoading && !isError && jobs.length > 0 ? (
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {jobs.map((job) => (
-              <li
-                key={job.id}
-                className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                    <BriefcaseBusiness className="size-5" aria-hidden="true" />
-                  </span>
-                  <span className="text-xs text-slate-500">Updated {formatDateTime(job.updatedAt)}</span>
-                </div>
-                <h2 className="mt-4 text-lg font-semibold tracking-tight text-slate-950">
-                  <Link
-                    to={`/jobs/${job.id}`}
-                    className="hover:text-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                  >
-                    {job.title}
-                  </Link>
-                </h2>
-                <p className="mt-1 text-sm text-slate-600">{job.companyName || 'Company not specified'}</p>
-                <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-slate-600">
-                  {job.description}
-                </p>
-                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-                  <Link
-                    to={`/jobs/${job.id}`}
-                    className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                  >
-                    View
-                  </Link>
-                  <Link
-                    to={`/jobs/${job.id}/edit`}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
-                  >
-                    <Pencil className="size-4" aria-hidden="true" />
-                    Edit
-                  </Link>
-                  <Button
-                    variant="ghost"
-                    className="ml-auto text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                    onClick={() => {
-                      setDeletionError(null)
-                      setDeletionNotice(null)
-                      setJobToDelete(job)
-                    }}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    Delete
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+      {environment.isDataConfigured && !isLoading && !isError && jobs.length > 0 ? (
+        <ul className="grid gap-4 lg:grid-cols-2">
+          {jobs.map((job) => (
+            <li
+              key={job.id}
+              className="ds-card flex flex-col p-5 transition-colors duration-150 hover:border-border-hover sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[var(--radius-control)] border border-accent-border bg-accent-soft text-accent-fg">
+                  <BriefcaseBusiness className="size-4.5" aria-hidden="true" />
+                </span>
+                <span className="ds-tabular text-xs text-fg-muted">
+                  Updated {formatDateTime(job.updatedAt)}
+                </span>
+              </div>
 
-        {environment.isDataConfigured && !isError && jobs.length >= DATA_LIST_LIMIT ? (
-          <p className="text-xs leading-5 text-slate-500">
-            Showing the most recent {DATA_LIST_LIMIT} jobs. Pagination is planned for a later phase.
-          </p>
-        ) : null}
-      </div>
+              <h2 className="mt-4 text-base font-semibold tracking-tight text-fg sm:text-lg">
+                <Link
+                  to={`/jobs/${job.id}`}
+                  className="transition-colors hover:text-accent-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  {job.title}
+                </Link>
+              </h2>
+              <p className="mt-0.5 text-sm font-medium text-fg-secondary">
+                {job.companyName || 'Company not specified'}
+              </p>
+              <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-fg-muted">
+                {job.description}
+              </p>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
+                <ButtonLink to={`/jobs/${job.id}`} variant="secondary" size="sm">
+                  View details
+                </ButtonLink>
+                <ButtonLink
+                  to={`/analyses/new?jobId=${job.id}`}
+                  variant="ghost"
+                  size="sm"
+                >
+                  <Sparkles className="size-3.5 text-accent-fg" aria-hidden="true" />
+                  Analyze CV
+                </ButtonLink>
+                <ButtonLink to={`/jobs/${job.id}/edit`} variant="ghost" size="sm">
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                  Edit
+                </ButtonLink>
+                <Button
+                  variant="danger-ghost"
+                  size="sm"
+                  className="ml-auto"
+                  onClick={() => {
+                    setDeletionError(null)
+                    setDeletionNotice(null)
+                    setJobToDelete(job)
+                  }}
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  Delete
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {environment.isDataConfigured && !isError && jobs.length >= DATA_LIST_LIMIT ? (
+        <p className="text-xs leading-5 text-fg-muted">
+          Showing the {DATA_LIST_LIMIT} most recent jobs.
+        </p>
+      ) : null}
 
       <ConfirmDialog
         open={jobToDelete !== null}
@@ -170,9 +177,9 @@ export function JobsPage() {
           }
         }}
       >
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-          <p className="text-sm font-semibold text-slate-900">{jobToDelete?.title}</p>
-          <p className="mt-1 text-xs text-slate-500">
+        <div className="ds-well px-4 py-3">
+          <p className="text-sm font-semibold text-fg">{jobToDelete?.title}</p>
+          <p className="mt-1 text-xs text-fg-muted">
             {jobToDelete?.companyName || 'Company not specified'}
           </p>
         </div>

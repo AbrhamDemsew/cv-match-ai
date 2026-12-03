@@ -5,8 +5,8 @@ import { SkipLink } from './SkipLink'
 
 export function AppShell() {
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50">
-      <SkipLink />
+    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+      <SkipLink targetId="main-content" />
       <SiteHeader />
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
         <Outlet />

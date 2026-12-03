@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   BarChart3,
   Calendar,
@@ -10,22 +8,27 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useAnalyses, useDeleteAnalysis } from '../../hooks/use-analyses'
-import { useResumes } from '../../hooks/use-resumes'
-import { useJobs } from '../../hooks/use-jobs'
-import { useDownloadAnalysisReport, useReports } from '../../hooks/use-reports'
-import { ButtonLink } from '../../components/common/ButtonLink'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../components/common/Button'
+import { ButtonLink } from '../../components/common/ButtonLink'
+import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { EmptyState } from '../../components/common/EmptyState'
 import { LoadingCards } from '../../components/common/LoadingCards'
 import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge, type StatusTone } from '../../components/common/StatusBadge'
-import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { DataErrorState } from '../../components/data/DataErrorState'
 import { FormAlert } from '../../components/forms/FormAlert'
-import { formatDateTime } from '../../utils/format'
+import { useAnalyses, useDeleteAnalysis } from '../../hooks/use-analyses'
+import { useJobs } from '../../hooks/use-jobs'
+import { usePageTitle } from '../../hooks/use-page-title'
+import { useDownloadAnalysisReport, useReports } from '../../hooks/use-reports'
+import { useResumes } from '../../hooks/use-resumes'
 import type { Analysis } from '../../types/data'
+import { formatDateTime } from '../../utils/format'
 
 export function AnalysesPage() {
+  usePageTitle('CV analyses')
   const { analyses, isLoading, isError, errorMessage, refetch } = useAnalyses()
   const { resumes } = useResumes()
   const { jobs } = useJobs()
@@ -50,8 +53,9 @@ export function AnalysesPage() {
       setDeleteError(null)
       await deleteAnalysis(analysisToDelete.id)
       setAnalysisToDelete(null)
-    } catch (err: any) {
-      setDeleteError(err?.message || 'Failed to delete analysis.')
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : null
+      setDeleteError(msg || 'Failed to delete analysis.')
     }
   }
 
@@ -77,19 +81,20 @@ export function AnalysesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="CV Analyses"
-        description="Comprehensive compatibility evaluations, ATS readiness checks, and requirement gap analyses."
+        eyebrow="Evaluations"
+        title="CV analyses"
+        description="Comprehensive compatibility evaluations, ATS readiness checks, and requirement gap histories."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ButtonLink to="/reports" variant="secondary" className="gap-2">
-              <Download className="size-4" />
-              Saved Reports
+          <>
+            <ButtonLink to="/reports" variant="secondary">
+              <Download className="size-4" aria-hidden="true" />
+              Saved reports
             </ButtonLink>
-            <ButtonLink to="/analyses/new" className="gap-2">
-              <Plus className="size-4" />
-              New Analysis
+            <ButtonLink to="/analyses/new">
+              <Plus className="size-4" aria-hidden="true" />
+              New analysis
             </ButtonLink>
-          </div>
+          </>
         }
       />
 
@@ -106,29 +111,28 @@ export function AnalysesPage() {
       ) : null}
 
       {isLoading ? (
-        <LoadingCards count={3} />
+        <LoadingCards count={3} label="Loading analyses" />
       ) : isError ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-6 text-center space-y-3">
-          <p className="text-sm text-rose-700">{errorMessage || 'Failed to load analyses.'}</p>
-          <Button variant="secondary" onClick={() => refetch()}>
-            Retry
-          </Button>
-        </div>
+        <DataErrorState
+          title="Failed to load analyses"
+          message={errorMessage || 'Check the Appwrite configuration and try again.'}
+          onRetry={() => void refetch()}
+        />
       ) : analyses.length === 0 ? (
         <EmptyState
           icon={BarChart3}
           title="No CV analyses yet"
-          description="Evaluate candidate CVs against target jobs with deterministic scoring, category breakdowns, and AI reasoning."
+          description="Evaluate candidate CVs against target roles with deterministic category scoring and requirement evidence."
           action={
-            <ButtonLink to="/analyses/new" className="gap-2">
-              <Sparkles className="size-4" />
-              Run Your First Analysis
+            <ButtonLink to="/analyses/new">
+              <Sparkles className="size-4" aria-hidden="true" />
+              Run your first analysis
             </ButtonLink>
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <ul className="divide-y divide-slate-100">
+        <div className="ds-card overflow-hidden">
+          <ul className="divide-y divide-border-subtle">
             {analyses.map((analysis) => {
               const resume = resumeMap.get(analysis.resumeId)
               const job = jobMap.get(analysis.jobId)
@@ -143,39 +147,41 @@ export function AnalysesPage() {
               return (
                 <li
                   key={analysis.id}
-                  className="flex flex-col gap-4 p-5 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-4 p-5 transition-colors duration-150 hover:bg-hover/60 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                 >
                   <Link
                     to={`/analyses/${analysis.id}`}
-                    className="flex-1 space-y-1.5 focus:outline-none"
+                    className="group min-w-0 flex-1 space-y-1.5 rounded-[var(--radius-control)] focus-visible:outline-2 focus-visible:outline-focus"
                   >
-                    <div className="flex items-center gap-2">
-                      <StatusBadge tone={statusTone}>{analysis.status}</StatusBadge>
-                      <span className="flex items-center gap-1 text-xs text-slate-400">
-                        <Calendar className="size-3" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge tone={statusTone} showIcon>
+                        {analysis.status}
+                      </StatusBadge>
+                      <span className="ds-tabular inline-flex items-center gap-1 text-xs text-fg-muted">
+                        <Calendar className="size-3.5" aria-hidden="true" />
                         {formatDateTime(analysis.createdAt)}
                       </span>
                     </div>
 
-                    <h3 className="text-base font-semibold text-slate-900 group-hover:text-brand-700">
+                    <h2 className="truncate text-sm font-semibold text-fg transition-colors group-hover:text-accent-fg sm:text-base">
                       {resume ? resume.originalFilename : `CV (${analysis.resumeId.slice(0, 8)})`}
-                    </h3>
+                    </h2>
 
-                    <p className="text-xs text-slate-500">
-                      Target Job:{' '}
-                      <span className="font-medium text-slate-700">
+                    <p className="truncate text-xs text-fg-muted">
+                      Target role:{' '}
+                      <span className="font-medium text-fg-secondary">
                         {job ? job.title : `Job (${analysis.jobId.slice(0, 8)})`}
-                        {job?.companyName ? ` at ${job.companyName}` : ''}
+                        {job?.companyName ? ` · ${job.companyName}` : ''}
                       </span>
                     </p>
                   </Link>
 
-                  <div className="flex items-center justify-between gap-6 sm:justify-end">
+                  <div className="flex flex-wrap items-center justify-between gap-4 sm:justify-end sm:gap-5">
                     {analysis.status === 'completed' ? (
-                      <div className="flex items-center gap-4 text-right">
+                      <div className="ds-tabular flex items-center gap-5 text-right">
                         <div>
-                          <div className="text-xs text-slate-500">Compatibility</div>
-                          <div className="text-lg font-bold text-slate-900">
+                          <div className="text-[11px] font-medium text-fg-muted">Compatibility</div>
+                          <div className="text-base font-bold text-fg sm:text-lg">
                             {analysis.compatibilityScore !== null
                               ? `${analysis.compatibilityScore}%`
                               : '–'}
@@ -183,21 +189,21 @@ export function AnalysesPage() {
                         </div>
 
                         <div>
-                          <div className="text-xs text-slate-500">ATS Score</div>
-                          <div className="text-lg font-bold text-slate-900">
+                          <div className="text-[11px] font-medium text-fg-muted">ATS</div>
+                          <div className="text-base font-bold text-fg sm:text-lg">
                             {analysis.atsScore !== null ? `${analysis.atsScore}%` : '–'}
                           </div>
                         </div>
                       </div>
                     ) : null}
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       {analysis.status === 'completed' ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => void handleQuickReportDownload(analysis.id, job?.title)}
                           disabled={isReportPending}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
                           title={
                             reportByAnalysisId.has(analysis.id)
                               ? 'Download PDF Report'
@@ -212,23 +218,26 @@ export function AnalysesPage() {
                           <span>
                             {reportByAnalysisId.has(analysis.id) ? 'Download PDF' : 'Generate PDF'}
                           </span>
-                        </button>
+                        </Button>
                       ) : null}
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="danger-ghost"
+                        size="sm"
                         onClick={() => setAnalysisToDelete(analysis)}
-                        className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-                        title="Delete Analysis"
+                        aria-label="Delete analysis"
+                        title="Delete analysis"
+                        className="px-2"
                       >
-                        <Trash2 className="size-4" />
-                      </button>
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </Button>
 
                       <Link
                         to={`/analyses/${analysis.id}`}
-                        className="rounded-lg p-2 text-slate-400 hover:text-slate-600"
+                        aria-label="Open analysis results"
+                        className="grid size-8 place-items-center rounded-[var(--radius-control)] text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg"
                       >
-                        <ChevronRight className="size-5" />
+                        <ChevronRight className="size-4.5" aria-hidden="true" />
                       </Link>
                     </div>
                   </div>
@@ -239,12 +248,11 @@ export function AnalysesPage() {
         </div>
       )}
 
-      {/* Delete Confirmation */}
       <ConfirmDialog
         open={Boolean(analysisToDelete)}
         title="Delete CV Analysis"
         description="Are you sure you want to delete this analysis? All associated scores, matches, and recommendations will be permanently removed."
-        confirmLabel="Delete Analysis"
+        confirmLabel="Delete analysis"
         isPending={isDeleting}
         error={deleteError}
         onConfirm={handleDelete}

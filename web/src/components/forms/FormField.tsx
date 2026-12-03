@@ -19,10 +19,10 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
 
   return (
     <div>
-      <label htmlFor={inputId} className="block text-sm font-medium text-slate-900">
+      <label htmlFor={inputId} className="block text-sm font-medium text-fg">
         {label}
         {required ? (
-          <span className="ml-1 text-rose-600" aria-hidden="true">
+          <span className="ml-1 text-status-danger" aria-hidden="true">
             *
           </span>
         ) : null}
@@ -35,11 +35,11 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
           required={required}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`block w-full rounded-lg border bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm transition-colors placeholder:text-slate-400 focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 ${
+          className={`block h-10 w-full rounded-[var(--radius-control)] border bg-input px-3.5 text-sm text-fg shadow-surface transition-colors duration-150 placeholder:text-fg-disabled focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:text-fg-disabled ${
             error
-              ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
-              : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500/20'
-          } ${trailing ? 'pr-12' : ''} ${className}`}
+              ? 'border-status-danger focus:border-status-danger focus:ring-status-danger/25'
+              : 'border-border-control hover:border-border-hover focus:border-focus focus:ring-focus/25'
+          } ${trailing ? 'pr-11' : ''} ${className}`}
           {...inputProps}
         />
 
@@ -49,13 +49,13 @@ export const FormField = forwardRef<HTMLInputElement, FormFieldProps>(function F
       </div>
 
       {hint && !error ? (
-        <p id={hintId} className="mt-1.5 text-xs leading-5 text-slate-500">
+        <p id={hintId} className="mt-1.5 text-xs leading-5 text-fg-muted">
           {hint}
         </p>
       ) : null}
 
       {error ? (
-        <p id={errorId} className="mt-1.5 text-xs leading-5 text-rose-600">
+        <p id={errorId} className="mt-1.5 text-xs font-medium leading-5 text-status-danger">
           {error}
         </p>
       ) : null}

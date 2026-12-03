@@ -52,14 +52,14 @@ export function RegisterPage() {
   return (
     <AuthCard
       title="Create your account"
-      description="Set up a secure CVMatch AI account with your name, email, and password."
+      description="Set up a private CVMatch AI workspace with your name, email, and password."
       footer={
-        <p className="text-center text-sm text-slate-600">
+        <p className="text-center text-sm text-fg-muted">
           Already have an account?{' '}
           <Link
             to="/login"
             state={location.state}
-            className="font-semibold text-brand-700 underline-offset-2 hover:underline"
+            className="font-semibold text-accent-fg underline-offset-2 hover:underline"
           >
             Sign in
           </Link>

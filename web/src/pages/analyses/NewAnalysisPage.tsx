@@ -1,16 +1,20 @@
+import { AlertTriangle, ArrowLeft, BriefcaseBusiness, ChevronDown, FileText, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BriefcaseBusiness, FileText, Sparkles } from 'lucide-react'
-import { useResumes } from '../../hooks/use-resumes'
-import { useJobs } from '../../hooks/use-jobs'
-import { useTriggerAnalysis } from '../../hooks/use-analyses'
-import { filterEligibleResumes, resolvePreselectedResume } from '../../lib/resume-file'
-import { isAmbiguousTriggerError } from '../../lib/data-errors'
 import { Button } from '../../components/common/Button'
-import { FormAlert } from '../../components/forms/FormAlert'
+import { ButtonLink } from '../../components/common/ButtonLink'
+import { PageHeader } from '../../components/common/PageHeader'
 import { StatusBadge } from '../../components/common/StatusBadge'
+import { FormAlert } from '../../components/forms/FormAlert'
+import { useTriggerAnalysis } from '../../hooks/use-analyses'
+import { useJobs } from '../../hooks/use-jobs'
+import { usePageTitle } from '../../hooks/use-page-title'
+import { useResumes } from '../../hooks/use-resumes'
+import { isAmbiguousTriggerError } from '../../lib/data-errors'
+import { filterEligibleResumes, resolvePreselectedResume } from '../../lib/resume-file'
 
 export function NewAnalysisPage() {
+  usePageTitle('New CV analysis')
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
@@ -23,10 +27,8 @@ export function NewAnalysisPage() {
   const { jobs, isLoading: isLoadingJobs } = useJobs()
   const { triggerAnalysis, isTriggering, errorMessage, error } = useTriggerAnalysis()
 
-  // Allow CVs with extractionStatus === 'completed' or 'pending' to be selected for analysis
   const eligibleResumes = useMemo(() => filterEligibleResumes(resumes), [resumes])
 
-  // Resolve preselection safely without trusting raw URL parameters
   const preselectedResolution = useMemo(() => {
     if (isLoadingResumes || !prefilledResumeId) {
       return { selectedResumeId: '', ineligibleResume: null }
@@ -36,10 +38,8 @@ export function NewAnalysisPage() {
 
   const [userSelectedResumeId, setUserSelectedResumeId] = useState<string | null>(null)
   const selectedResumeId = userSelectedResumeId ?? preselectedResolution.selectedResumeId
-
   const preselectedIneligibleResume = preselectedResolution.ineligibleResume
 
-  // A selected resume MUST be from eligibleResumes (completed or pending extraction)
   const selectedResume = eligibleResumes.find((r) => r.id === selectedResumeId)
   const selectedJob = jobs.find((j) => j.id === selectedJobId)
 
@@ -62,47 +62,40 @@ export function NewAnalysisPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to="/analyses"
-          className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          <ArrowLeft className="size-4" />
-        </Link>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Start New CV Analysis
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Select a candidate CV and target job opportunity to evaluate compatibility.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={[
+          { label: 'CV analyses', to: '/analyses' },
+          { label: 'New analysis' },
+        ]}
+        eyebrow="Evaluations"
+        title="Start new CV analysis"
+        description="Select a candidate CV and target job opportunity to evaluate evidence-based compatibility and ATS readiness."
+        actions={
+          <ButtonLink to="/analyses" variant="ghost" size="sm">
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to analyses
+          </ButtonLink>
+        }
+      />
 
       {isAmbiguousTriggerError(error) ? (
-        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-900 dark:text-amber-200 space-y-2">
+        <div className="space-y-2 rounded-[var(--radius-card)] border border-status-warning-border bg-status-warning-soft p-4 text-sm text-status-warning">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="size-5 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-            <div className="space-y-1">
-              <p className="font-semibold text-amber-900 dark:text-amber-100">
-                Execution Status Unknown (Network Timeout)
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <div className="space-y-1.5">
+              <p className="font-semibold">Execution status unknown (network timeout)</p>
+              <p className="text-xs leading-5 text-fg-secondary">
+                The analysis record was created and execution was requested, but network confirmation
+                could not be verified. Background processing may already be running safely on the
+                server.
               </p>
-              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
-                The analysis record was created and execution was requested, but network confirmation could not be verified. Background processing may already be running safely on the server.
-              </p>
-              <div className="pt-2 flex items-center gap-3">
-                <Link
-                  to={`/analyses/${error.analysisId}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 transition-colors shadow-xs"
-                >
-                  View Analysis Progress
-                </Link>
-                <Link
-                  to="/analyses"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-                >
-                  All Analyses
-                </Link>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <ButtonLink to={`/analyses/${error.analysisId}`} size="sm">
+                  View analysis progress
+                </ButtonLink>
+                <ButtonLink to="/analyses" variant="secondary" size="sm">
+                  All analyses
+                </ButtonLink>
               </div>
             </div>
           </div>
@@ -112,84 +105,83 @@ export function NewAnalysisPage() {
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-xs space-y-5">
+        <div className="ds-card divide-y divide-border-subtle">
           {/* Step 1: Select CV */}
-          <div>
-            <label
-              htmlFor="resume-select"
-              className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
-            >
-              1. Select Candidate CV (PDF)
-            </label>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
-              Choose a CV from your library. Completed CVs are already extracted and eligible. Pending CVs will have PDF text extraction and validation performed automatically during analysis (if extraction fails, analysis will not succeed).
-            </p>
+          <div className="space-y-3 p-6">
+            <div>
+              <label htmlFor="resume-select" className="block text-sm font-semibold text-fg">
+                1. Select candidate CV (PDF)
+              </label>
+              <p className="mt-1 text-xs leading-5 text-fg-muted">
+                Completed CVs use extracted text immediately. Pending CVs will extract and validate
+                PDF text automatically during analysis.
+              </p>
+            </div>
 
             {preselectedIneligibleResume ? (
-              <div className="mb-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
-                <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-                <div>
-                  <p className="font-semibold">Preselected CV cannot be analyzed</p>
-                  <p className="mt-0.5 text-amber-800 dark:text-amber-300">
-                    "{preselectedIneligibleResume.originalFilename}" currently has an extraction status of{' '}
-                    <span className="font-semibold">{preselectedIneligibleResume.extractionStatus ?? 'unknown'}</span>.
-                    CVs currently processing or that failed extraction cannot be analyzed. Please select an eligible CV below or upload a new one.
-                  </p>
-                </div>
-              </div>
+              <FormAlert tone="warning" title="Preselected CV cannot be analyzed">
+                &ldquo;{preselectedIneligibleResume.originalFilename}&rdquo; currently has an
+                extraction status of{' '}
+                <strong className="font-semibold">
+                  {preselectedIneligibleResume.extractionStatus ?? 'unknown'}
+                </strong>
+                . Please choose an eligible CV below or upload a new text-based PDF.
+              </FormAlert>
             ) : null}
 
             {isLoadingResumes ? (
-              <div className="h-10 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
+              <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-surface-subtle" />
             ) : resumes.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-600 dark:text-slate-400">
+              <div className="rounded-[var(--radius-control)] border border-dashed border-border-control bg-surface-subtle p-4 text-center text-xs text-fg-muted">
                 No CVs uploaded yet.{' '}
-                <Link to="/resumes/new" className="font-semibold text-brand-700 dark:text-brand-400 underline">
+                <Link to="/resumes/new" className="font-semibold text-accent-fg underline">
                   Upload a CV first
                 </Link>
                 .
               </div>
             ) : eligibleResumes.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 p-4 text-center text-xs text-amber-900 dark:text-amber-200 space-y-2">
-                <p className="font-medium">
-                  No eligible CVs available for analysis.
+              <div className="space-y-2 rounded-[var(--radius-control)] border border-dashed border-status-warning-border bg-status-warning-soft p-4 text-center text-xs text-status-warning">
+                <p className="font-medium">No eligible CVs available for analysis.</p>
+                <p className="leading-5 text-fg-secondary">
+                  All uploaded CVs ({resumes.length}) are currently processing or failed extraction.
                 </p>
-                <p className="text-amber-700 dark:text-amber-300 text-[11px]">
-                  All uploaded CVs ({resumes.length}) are currently processing or failed extraction. Only completed or pending CVs can be evaluated.
-                </p>
-                <Link to="/resumes/new" className="inline-block font-semibold text-brand-700 dark:text-brand-400 underline">
+                <Link to="/resumes/new" className="inline-block font-semibold text-accent-fg underline">
                   Upload a text-based PDF CV
                 </Link>
               </div>
             ) : (
-              <select
-                id="resume-select"
-                value={selectedResume ? selectedResume.id : ''}
-                onChange={(e) => setUserSelectedResumeId(e.target.value)}
-                disabled={isTriggering}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 shadow-xs focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:opacity-50"
-              >
-                <option value="">Select a CV...</option>
-                {eligibleResumes.map((resume) => (
-                  <option key={resume.id} value={resume.id}>
-                    {resume.originalFilename}{' '}
-                    {resume.extractionStatus === 'completed'
-                      ? `(${resume.pageCount ? `${resume.pageCount} pages` : 'Extracted'})`
-                      : '(Pending extraction — will extract during analysis)'}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="resume-select"
+                  value={selectedResume ? selectedResume.id : ''}
+                  onChange={(e) => setUserSelectedResumeId(e.target.value)}
+                  disabled={isTriggering}
+                  className="block h-10 w-full appearance-none rounded-[var(--radius-control)] border border-border-control bg-input pr-10 pl-3.5 text-sm text-fg shadow-surface transition-colors duration-150 hover:border-border-hover focus:border-focus focus:ring-2 focus:ring-focus/25 focus:outline-none disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <option value="">Select a CV...</option>
+                  {eligibleResumes.map((resume) => (
+                    <option key={resume.id} value={resume.id}>
+                      {resume.originalFilename}{' '}
+                      {resume.extractionStatus === 'completed'
+                        ? `(${resume.pageCount ? `${resume.pageCount} pages` : 'Extracted'})`
+                        : '(Pending extraction — extracts during analysis)'}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-fg-muted"
+                  aria-hidden="true"
+                />
+              </div>
             )}
 
             {selectedResume ? (
-              <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                <FileText className="size-4 text-slate-400 dark:text-slate-500" />
-                <span className="font-medium text-slate-800 dark:text-slate-200">
-                  {selectedResume.originalFilename}
-                </span>
-                <span className="text-slate-400 dark:text-slate-600">•</span>
+              <div className="ds-well flex flex-wrap items-center gap-2 p-3 text-xs text-fg-muted">
+                <FileText className="size-4 text-fg-muted" aria-hidden="true" />
+                <span className="font-semibold text-fg">{selectedResume.originalFilename}</span>
+                <span aria-hidden="true">·</span>
                 {selectedResume.extractionStatus === 'completed' ? (
-                  <StatusBadge tone="success">
+                  <StatusBadge tone="success" showIcon>
                     {selectedResume.pageCount ? `${selectedResume.pageCount} pages` : 'Extracted'}
                   </StatusBadge>
                 ) : (
@@ -199,74 +191,67 @@ export function NewAnalysisPage() {
             ) : null}
           </div>
 
-          <div className="border-t border-slate-100 dark:border-slate-800" />
-
           {/* Step 2: Select Job */}
-          <div>
-            <label
-              htmlFor="job-select"
-              className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
-            >
-              2. Select Job Opportunity
-            </label>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
-              Choose the target job posting to score against.
-            </p>
+          <div className="space-y-3 p-6">
+            <div>
+              <label htmlFor="job-select" className="block text-sm font-semibold text-fg">
+                2. Select job opportunity
+              </label>
+              <p className="mt-1 text-xs leading-5 text-fg-muted">
+                Choose the target role and saved requirements to score against.
+              </p>
+            </div>
+
             {isLoadingJobs ? (
-              <div className="h-10 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800" />
+              <div className="h-10 animate-pulse rounded-[var(--radius-control)] bg-surface-subtle" />
             ) : jobs.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center text-xs text-slate-600 dark:text-slate-400">
+              <div className="rounded-[var(--radius-control)] border border-dashed border-border-control bg-surface-subtle p-4 text-center text-xs text-fg-muted">
                 No jobs created yet.{' '}
-                <Link to="/jobs/new" className="font-semibold text-brand-700 dark:text-brand-400 underline">
+                <Link to="/jobs/new" className="font-semibold text-accent-fg underline">
                   Create a job posting first
                 </Link>
                 .
               </div>
             ) : (
-              <select
-                id="job-select"
-                value={selectedJobId}
-                onChange={(e) => setSelectedJobId(e.target.value)}
-                disabled={isTriggering}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 shadow-xs focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 disabled:opacity-50"
-              >
-                <option value="">Select a job posting...</option>
-                {jobs.map((job) => (
-                  <option key={job.id} value={job.id}>
-                    {job.title} {job.companyName ? `at ${job.companyName}` : ''}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="job-select"
+                  value={selectedJobId}
+                  onChange={(e) => setSelectedJobId(e.target.value)}
+                  disabled={isTriggering}
+                  className="block h-10 w-full appearance-none rounded-[var(--radius-control)] border border-border-control bg-input pr-10 pl-3.5 text-sm text-fg shadow-surface transition-colors duration-150 hover:border-border-hover focus:border-focus focus:ring-2 focus:ring-focus/25 focus:outline-none disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  <option value="">Select a job posting...</option>
+                  {jobs.map((job) => (
+                    <option key={job.id} value={job.id}>
+                      {job.title} {job.companyName ? `at ${job.companyName}` : ''}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-fg-muted"
+                  aria-hidden="true"
+                />
+              </div>
             )}
 
             {selectedJob ? (
-              <div className="mt-2.5 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-lg border border-slate-100 dark:border-slate-800">
-                <BriefcaseBusiness className="size-4 text-slate-400 dark:text-slate-500" />
-                <span className="font-medium text-slate-800 dark:text-slate-200">{selectedJob.title}</span>
-                {selectedJob.companyName ? (
-                  <span className="text-slate-500 dark:text-slate-400">({selectedJob.companyName})</span>
-                ) : null}
+              <div className="ds-well flex flex-wrap items-center gap-2 p-3 text-xs text-fg-muted">
+                <BriefcaseBusiness className="size-4 text-fg-muted" aria-hidden="true" />
+                <span className="font-semibold text-fg">{selectedJob.title}</span>
+                {selectedJob.companyName ? <span>({selectedJob.companyName})</span> : null}
               </div>
             ) : null}
           </div>
         </div>
 
-        {/* Submit Actions */}
-        <div className="flex items-center justify-between gap-3">
-          <Link to="/analyses">
-            <Button variant="ghost" disabled={isTriggering}>
-              Cancel
-            </Button>
-          </Link>
-          <Button
-            type="submit"
-            variant="primary"
-            isLoading={isTriggering}
-            disabled={!canSubmit}
-            className="gap-2"
-          >
-            <Sparkles className="size-4" />
-            {isTriggering ? 'Analyzing CV...' : 'Run Compatibility Analysis'}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ButtonLink to="/analyses" variant="ghost">
+            Cancel
+          </ButtonLink>
+          <Button type="submit" variant="primary" isLoading={isTriggering} disabled={!canSubmit}>
+            <Sparkles className="size-4" aria-hidden="true" />
+            {isTriggering ? 'Analyzing CV…' : 'Run compatibility analysis'}
           </Button>
         </div>
       </form>
