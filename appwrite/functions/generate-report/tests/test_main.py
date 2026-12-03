@@ -262,6 +262,17 @@ def test_main_rejects_malformed_body() -> None:
     assert res["data"]["error"] == "INVALID_REQUEST"
 
 
+def test_main_rejects_empty_and_missing_request_body() -> None:
+    for empty_body in ("", "   ", None):
+        ctx = MockContext(body=empty_body)
+        ctx.req.body_json = None
+        ctx.req.body_raw = None
+        res = main(ctx)
+        assert res["status"] == 400
+        assert res["data"]["error"] == "INVALID_REQUEST"
+        assert isinstance(res["data"]["message"], str) and res["data"]["message"]
+
+
 @patch("src.main.upload_and_create_report")
 @patch("src.main.generate_report_pdf")
 @patch("src.main.get_recommendations")

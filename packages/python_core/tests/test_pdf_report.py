@@ -281,3 +281,19 @@ def test_generate_report_pdf_wraps_unexpected_errors(
     with pytest.raises(PDFProcessingError) as exc_info:
         generate_report_pdf(_sample_report_input())
     assert "/secret/path" not in exc_info.value.message
+
+
+def test_cvmatch_core_lazy_exports_backwards_compatible() -> None:
+    from cvmatch_core import (
+        PDFReportInput as TopPDFReportInput,
+    )
+    from cvmatch_core import (
+        extract_pdf as top_extract_pdf,
+    )
+    from cvmatch_core import (
+        generate_report_pdf as top_generate_report_pdf,
+    )
+
+    assert TopPDFReportInput is PDFReportInput
+    assert top_generate_report_pdf is generate_report_pdf
+    assert callable(top_extract_pdf)

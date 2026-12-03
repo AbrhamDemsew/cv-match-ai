@@ -189,7 +189,7 @@ def get_job_requirements(
             "job_requirements",
             queries=[
                 Query.equal("job_id", job_id),
-                Query.orderAsc("$createdAt"),
+                Query.order_asc("$createdAt"),
                 Query.limit(100),
             ],
         )
@@ -262,7 +262,7 @@ def get_recommendations(
             "recommendations",
             queries=[
                 Query.equal("analysis_id", analysis_id),
-                Query.orderAsc("priority"),
+                Query.order_asc("priority"),
                 Query.limit(100),
             ],
         )
@@ -291,7 +291,7 @@ def find_existing_reports(
             queries=[
                 Query.equal("analysis_id", analysis_id),
                 Query.equal("user_id", user_id),
-                Query.orderDesc("$createdAt"),
+                Query.order_desc("$createdAt"),
                 Query.limit(10),
             ],
         )

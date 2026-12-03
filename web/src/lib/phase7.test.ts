@@ -397,3 +397,71 @@ test('getFunctionErrorMessage exposes safe friendly copy for Phase 7 error codes
     FUNCTION_ERROR_MESSAGES.REPORT_PERSISTENCE_FAILED,
   )
 })
+
+test('executeReportGeneration handles empty and non-JSON responseBody across failed, 503, and 200 statuses without SyntaxError', async () => {
+  const emptyFailedClient: ReportFunctionsClient = {
+    async createExecution() {
+      return {
+        $id: 'exec_empty_failed',
+        status: 'failed',
+        responseStatusCode: 503,
+        responseBody: '',
+      }
+    },
+  }
+  await assert.rejects(
+    () =>
+      executeReportGeneration('user_1', 'ana_1', {
+        fn: emptyFailedClient,
+        functionId: 'fn_report',
+      }),
+    (err: unknown) =>
+      err instanceof DataValidationError &&
+      !(err instanceof SyntaxError) &&
+      err.message === FUNCTION_ERROR_MESSAGES.REPORT_GENERATION_FAILED,
+  )
+
+  const html503Client: ReportFunctionsClient = {
+    async createExecution() {
+      return {
+        $id: 'exec_503_html',
+        status: 'completed',
+        responseStatusCode: 503,
+        responseBody: '<html>503 Service Unavailable</html>',
+      }
+    },
+  }
+  await assert.rejects(
+    () =>
+      executeReportGeneration('user_1', 'ana_1', {
+        fn: html503Client,
+        functionId: 'fn_report',
+      }),
+    (err: unknown) =>
+      err instanceof DataValidationError &&
+      !(err instanceof SyntaxError) &&
+      err.message === FUNCTION_ERROR_MESSAGES.REPORT_GENERATION_FAILED,
+  )
+
+  const nonJson200Client: ReportFunctionsClient = {
+    async createExecution() {
+      return {
+        $id: 'exec_200_bad_json',
+        status: 'completed',
+        responseStatusCode: 200,
+        responseBody: 'not valid json',
+      }
+    },
+  }
+  await assert.rejects(
+    () =>
+      executeReportGeneration('user_1', 'ana_1', {
+        fn: nonJson200Client,
+        functionId: 'fn_report',
+      }),
+    (err: unknown) =>
+      err instanceof DataValidationError &&
+      !(err instanceof SyntaxError) &&
+      err.message === 'The report generator returned an unreadable response.',
+  )
+})
